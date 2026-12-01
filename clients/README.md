@@ -20,7 +20,7 @@ Apple、WeChat、Global、China 改为原生 Shadowrocket 格式；Apple、Globa
 
 策略组包含两大专线：
 - `日常流媒体`：默认直连 `CF-MEDIA`（由 EdgeTunnel 订阅提供），专职负责 YouTube 4K、Twitter/X、GitHub 及通用下载，享受极速千兆带宽。
-- `AI-专线`：独立调度 Gemini、Google AI Studio 等对出口 IP 敏感的业务。优先接入低延迟直连节点（如本地导入的新加坡 TT 节点），彻底杜绝地区风控限制。
+- `AI-专线`：独立调度 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等对出口 IP 敏感的 AI 业务。支持接入 `GCP-AI-SS`（配合 `CF-MEDIA` 前置代理链式落地，避免嵌套 Reality 握手失败）、`GCP-AI` 或 `TT` 备用节点，彻底杜绝地区风控限制。
 
 无需开启频繁的心跳探测与节点竞速，长连接极其稳固，杜绝频繁切换导致的连接中断与 502 错误。
 
@@ -43,7 +43,7 @@ https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/clash.yam
 ```bash
 python3 scripts/generate_local_config.py
 ```
-运行后将自动结合本地最优 Anycast 入口与鉴权参数，在 `clients/flclash.local.yaml` 输出就绪配置。在 FlClash 中选择「配置 -> 从本地文件导入」即可秒级连通，无需依赖任何第三方转换后端。
+运行后将自动结合本地最优 Anycast 入口（`.work/node-profile.json`）与可选私有 AI 节点（`.work/ai-node.json`，支持 `ss` / `vless` 与 `dialer_proxy` 链式配置），在 `clients/flclash.local.yaml` 输出就绪配置。在 FlClash 中选择「配置 -> 从本地文件导入」即可秒级连通，无需依赖任何第三方转换后端。在 Windows 上使用 Antigravity 等会绕过系统代理的桌面/CLI 工具时，需在 FlClash 中保持开启「虚拟网卡（TUN）」。
 
 配置均内置 QUIC (UDP 443) 阻断规则，防止 YouTube 视频在无 UDP 支持的 EdgeTunnel 上遭遇缓冲卡死，强制浏览器使用高速 TCP (HTTP/2) 流畅播放。
 

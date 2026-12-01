@@ -9,20 +9,20 @@ flowchart LR
     client["全平台客户端 (iOS / PC / Mac / LG 电视)"]
     
     subgraph media["日常流媒体通道 (CF-MEDIA)"]
-        entry["Anycast 优选入口 (本地测速固化 104.16.39.201)"]
+        entry["Anycast 优选入口 (本地测速固化 104.25.240.67)"]
         worker["EdgeTunnel (Pages 运行时)"]
         dest_gen["通用站点 (YouTube 4K / GitHub / Twitter / 常用下载)"]
         entry --> worker --> dest_gen
     end
     
     subgraph ai["AI 专线通道 (AI-专线)"]
-        node_ai["低延迟纯净节点 (新加坡 TT / 专线)"]
-        dest_ai["AI 服务 (Gemini / AI Studio / OpenCode)"]
+        node_ai["AI 落地节点 (GCP-AI-SS 链式落地 / TT 专线)"]
+        dest_ai["AI 服务 (Gemini / AI Studio / Antigravity / OpenAI / Claude)"]
         node_ai --> dest_ai
     end
 
     client -->|通用流量: 默认分流| entry
-    client -->|AI 流量: *.googleapis.com / gemini.google.com| node_ai
+    client -->|AI 流量: Gemini / Antigravity / OpenAI / Claude 等| node_ai
 ```
 
 ## 为什么需要本项目
@@ -51,29 +51,29 @@ flowchart LR
 3. 首页自动展示两大专线分组，自动执行分流。
 
 ### 3. LG webOS 电视
-与本项目仓库的 `104.16.39.201` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
+与本项目仓库的 `104.25.240.67` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
 
 ## 策略组设计
 
 | 策略组名称 | 默认出口 | 承载业务与特性 |
 |---|---|---|
 | **`日常流媒体`** | `CF-MEDIA` | 负责 YouTube、Twitter/X、GitHub 及通用下载。千兆带宽，完全免费。 |
-| **`AI-专线`** | `TT` / 独立专线 | 负责 Gemini 网页版、Google AI Studio 以及 OpenCode/Magpie 会话。纯净出口，零风控。 |
+| **`AI-专线`** | `GCP-AI-SS` / `GCP-AI` / `TT` | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等 AI 业务。支持通过 `CF-MEDIA` 链式落地（`Shadowsocks` 免嵌套 Reality 抖动）。 |
 
 ## 安全与隐私说明
 
-- **零凭据暴露**。仓库中发布的 `clash.yaml` 与 `shadowrocket.conf` 仅包含分流规则集与策略组结构，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**。
+- **零凭据暴露**。仓库中发布的 `clash.yaml` 与 `shadowrocket.conf` 仅包含分流规则集与策略组结构，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；私有节点参数（`.work/`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
 - **无法单独作为代理连接**。他人仅下载这些配置文件无法连接到任何代理服务。客户端必须由使用者自行绑定并导入属于自己的节点订阅后方能生效。
-- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.16.39.201` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
+- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.25.240.67` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
 
 ## 验证与测试
 
 本项目内置端到端链路健康自检脚本，确保发布节点具备完全的出站可用性：
 
 ```bash
-# 运行单元测试（30 项核心断言全部通过）
+# 运行单元测试（33 项单元测试全部通过）
 python3 -m unittest discover -s tests -v
 
 # 端到端链路可用性与分流检测
-python3 scripts/verify_chain.py --ip 104.16.39.201
+python3 scripts/verify_chain.py --ip 104.25.240.67
 ```
