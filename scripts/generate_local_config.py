@@ -26,6 +26,31 @@ def generate():
     sni = profile.get('tls', {}).get('server_name') or host
     uuid = profile.get('uuid', '')
 
+    ai_proxy_yaml = ""
+    ai_group_proxies = ['"日常流媒体"', "DIRECT"]
+    ai_file = ROOT / '.work' / 'ai-node.json'
+    if ai_file.exists():
+        ai = json.loads(ai_file.read_text())
+        ai_name = ai.get('name', 'GCP-AI')
+        ai_proxy_yaml = f"""  - name: "{ai_name}"
+    type: {ai.get('type', 'vless')}
+    server: {ai['server']}
+    port: {int(ai.get('port', 443))}
+    uuid: {ai['uuid']}
+    network: tcp
+    udp: false
+    tls: true
+    flow: {ai.get('flow', 'xtls-rprx-vision')}
+    servername: {ai['server_name']}
+    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}
+    reality-opts:
+      public-key: {ai['public_key']}
+      short-id: {ai['short_id']}
+"""
+        ai_group_proxies.insert(0, f'"{ai_name}"')
+
+    ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
+
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)
 port: 7890
 socks-port: 7891
@@ -50,7 +75,7 @@ proxies:
       path: /
       headers:
         Host: {host}
-
+{ai_proxy_yaml}
 proxy-groups:
   - name: 日常流媒体
     type: select
@@ -60,8 +85,7 @@ proxy-groups:
   - name: AI-专线
     type: select
     proxies:
-      - "日常流媒体"
-      - DIRECT
+{ai_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')
