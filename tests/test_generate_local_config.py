@@ -59,7 +59,8 @@ class GenerateLocalConfigTests(unittest.TestCase):
                 'server_name': 'www.microsoft.com',
                 'client_fingerprint': 'chrome',
                 'public_key': 'test-pub-key',
-                'short_id': 'abcd1234'
+                'short_id': 'abcd1234',
+                'dialer_proxy': 'CF-MEDIA'
             }))
             clients_dir = temp_path / 'clients'
             clients_dir.mkdir()
@@ -74,4 +75,5 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('ai-uuid-5678', content)
             self.assertIn('public-key: test-pub-key', content)
             self.assertIn('short-id: abcd1234', content)
+            self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI"', content)

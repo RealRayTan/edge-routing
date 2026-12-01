@@ -32,6 +32,7 @@ def generate():
     if ai_file.exists():
         ai = json.loads(ai_file.read_text())
         ai_name = ai.get('name', 'GCP-AI')
+        dialer_line = f"\n    dialer-proxy: {ai['dialer_proxy']}" if ai.get('dialer_proxy') else ""
         ai_proxy_yaml = f"""  - name: "{ai_name}"
     type: {ai.get('type', 'vless')}
     server: {ai['server']}
@@ -42,7 +43,7 @@ def generate():
     tls: true
     flow: {ai.get('flow', 'xtls-rprx-vision')}
     servername: {ai['server_name']}
-    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}
+    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}{dialer_line}
     reality-opts:
       public-key: {ai['public_key']}
       short-id: {ai['short_id']}
