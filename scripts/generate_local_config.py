@@ -7,6 +7,42 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def render_ai_proxy(ai):
+    """Render an optional private AI-专线 proxy entry for Mihomo / FlClash."""
+    ai_type = ai.get('type', 'vless')
+    ai_name = ai.get('name', 'GCP-AI')
+    dialer_line = f"\n    dialer-proxy: {ai['dialer_proxy']}" if ai.get('dialer_proxy') else ""
+
+    if ai_type == 'ss':
+        return f"""  - name: "{ai_name}"
+    type: ss
+    server: {ai['server']}
+    port: {int(ai.get('port', 8443))}
+    cipher: {ai.get('cipher', 'aes-256-gcm')}
+    password: "{ai['password']}"
+    udp: false{dialer_line}
+"""
+
+    if ai_type == 'vless':
+        return f"""  - name: "{ai_name}"
+    type: vless
+    server: {ai['server']}
+    port: {int(ai.get('port', 443))}
+    uuid: {ai['uuid']}
+    network: tcp
+    udp: false
+    tls: true
+    flow: {ai.get('flow', 'xtls-rprx-vision')}
+    servername: {ai['server_name']}
+    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}{dialer_line}
+    reality-opts:
+      public-key: {ai['public_key']}
+      short-id: {ai['short_id']}
+"""
+
+    raise ValueError(f"Unsupported AI proxy type: {ai_type}")
+
+
 def generate():
     ip_file = ROOT / 'ip.txt'
     if not ip_file.exists():
@@ -26,30 +62,17 @@ def generate():
     sni = profile.get('tls', {}).get('server_name') or host
     uuid = profile.get('uuid', '')
 
-    ai_proxy_yaml = ""
+    ai_proxy_blocks = []
     ai_group_proxies = ['"日常流媒体"', "DIRECT"]
     ai_file = ROOT / '.work' / 'ai-node.json'
     if ai_file.exists():
-        ai = json.loads(ai_file.read_text())
-        ai_name = ai.get('name', 'GCP-AI')
-        dialer_line = f"\n    dialer-proxy: {ai['dialer_proxy']}" if ai.get('dialer_proxy') else ""
-        ai_proxy_yaml = f"""  - name: "{ai_name}"
-    type: {ai.get('type', 'vless')}
-    server: {ai['server']}
-    port: {int(ai.get('port', 443))}
-    uuid: {ai['uuid']}
-    network: tcp
-    udp: false
-    tls: true
-    flow: {ai.get('flow', 'xtls-rprx-vision')}
-    servername: {ai['server_name']}
-    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}{dialer_line}
-    reality-opts:
-      public-key: {ai['public_key']}
-      short-id: {ai['short_id']}
-"""
-        ai_group_proxies.insert(0, f'"{ai_name}"')
+        raw_ai = json.loads(ai_file.read_text())
+        ai_items = raw_ai if isinstance(raw_ai, list) else [raw_ai]
+        for ai in reversed(ai_items):
+            ai_group_proxies.insert(0, f'"{ai.get("name", "GCP-AI")}"')
+        ai_proxy_blocks = [render_ai_proxy(ai) for ai in ai_items]
 
+    ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
 
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)

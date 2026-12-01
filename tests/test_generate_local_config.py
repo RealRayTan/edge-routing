@@ -77,3 +77,41 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('short-id: abcd1234', content)
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI"', content)
+
+    def test_generates_flclash_config_with_shadowsocks_ai_node(self):
+        with TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            (temp_path / 'ip.txt').write_text('104.25.240.67:443#CF-MEDIA\n')
+            work_dir = temp_path / '.work'
+            work_dir.mkdir()
+            (work_dir / 'node-profile.json').write_text(json.dumps({
+                'type': 'vless',
+                'uuid': 'test-uuid-1234',
+                'server_port': 443,
+                'tls': {'enabled': True, 'server_name': 'test.pages.dev'},
+                'transport': {'type': 'ws', 'path': '/', 'headers': {'Host': 'test.pages.dev'}}
+            }))
+            (work_dir / 'ai-node.json').write_text(json.dumps({
+                'name': 'GCP-AI-SS',
+                'type': 'ss',
+                'server': '198.51.100.10',
+                'port': 8443,
+                'cipher': 'aes-256-gcm',
+                'password': 'secret-ss-password',
+                'dialer_proxy': 'CF-MEDIA'
+            }))
+            clients_dir = temp_path / 'clients'
+            clients_dir.mkdir()
+            (clients_dir / 'clash.yaml').write_text('rule-providers:\n  dummy: test\nrules:\n  - DIRECT\n')
+
+            with patch('scripts.generate_local_config.ROOT', temp_path):
+                generate()
+
+            content = (clients_dir / 'flclash.local.yaml').read_text()
+            self.assertIn('name: "GCP-AI-SS"', content)
+            self.assertIn('type: ss', content)
+            self.assertIn('port: 8443', content)
+            self.assertIn('cipher: aes-256-gcm', content)
+            self.assertIn('password: "secret-ss-password"', content)
+            self.assertIn('dialer-proxy: CF-MEDIA', content)
+            self.assertIn('      - "GCP-AI-SS"', content)
