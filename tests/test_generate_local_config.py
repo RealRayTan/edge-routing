@@ -116,3 +116,8 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI-SS"', content)
             self.assertIn('  - name: Discord', content)
+            discord_section = content.split('  - name: Discord', 1)[1].split('rule-providers:', 1)[0]
+            self.assertLess(
+                discord_section.index('"日常流媒体"'),
+                discord_section.index('"GCP-AI-SS"'),
+            )

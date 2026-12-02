@@ -59,6 +59,7 @@ def generate():
 
     host = (profile.get('transport', {}).get('headers', {}).get('Host') or
             profile.get('tls', {}).get('server_name', 'edgetunnel-trial.pages.dev'))
+    ws_path = profile.get('transport', {}).get('path') or '/'
     sni = profile.get('tls', {}).get('server_name') or host
     uuid = profile.get('uuid', '')
 
@@ -74,6 +75,10 @@ def generate():
 
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
+    discord_group_proxies = ['"日常流媒体"'] + [
+        item for item in ai_group_proxies if item != '"日常流媒体"'
+    ]
+    discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
 
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)
 port: 7890
@@ -96,7 +101,7 @@ proxies:
     servername: {sni}
     client-fingerprint: chrome
     ws-opts:
-      path: /
+      path: {ws_path}
       headers:
         Host: {host}
 {ai_proxy_yaml}
@@ -113,7 +118,7 @@ proxy-groups:
   - name: Discord
     type: select
     proxies:
-{ai_group_lines}
+{discord_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')
