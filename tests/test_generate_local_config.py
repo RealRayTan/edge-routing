@@ -115,3 +115,4 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('password: "secret-ss-password"', content)
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI-SS"', content)
+            self.assertIn('  - name: Discord', content)

@@ -110,6 +110,10 @@ proxy-groups:
     type: select
     proxies:
 {ai_group_lines}
+  - name: Discord
+    type: select
+    proxies:
+{ai_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')

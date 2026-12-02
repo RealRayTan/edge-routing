@@ -8,6 +8,9 @@ proxy-groups:
   - name: AI-专线
     type: select
     include-all: true
+  - name: Discord
+    type: select
+    include-all: true
 
 rule-providers:
   icloud:
@@ -175,6 +178,20 @@ rules:
   - DOMAIN-SUFFIX,cursor.sh,AI-专线
   - DOMAIN-SUFFIX,cursor.com,AI-专线
   - DOMAIN-SUFFIX,cursorapi.com,AI-专线
+
+  # Discord 独立分流（避开 CF-MEDIA 公共 PROXYIP 拥堵，默认使用 GCP-AI-SS）
+  - DOMAIN-SUFFIX,discord.com,Discord
+  - DOMAIN-SUFFIX,discord.gg,Discord
+  - DOMAIN-SUFFIX,discord.media,Discord
+  - DOMAIN-SUFFIX,discord.co,Discord
+  - DOMAIN-SUFFIX,discordapp.com,Discord
+  - DOMAIN-SUFFIX,discordapp.net,Discord
+  - DOMAIN-SUFFIX,discordcdn.com,Discord
+  - DOMAIN-SUFFIX,discordstatus.com,Discord
+  - DOMAIN-SUFFIX,discordsays.com,Discord
+  - DOMAIN-SUFFIX,discord-activities.com,Discord
+  - DOMAIN-SUFFIX,discordactivities.com,Discord
+  - DOMAIN,discord-attachments-uploads-prd.storage.googleapis.com,Discord
 
   # 海外服务
   - RULE-SET,google,日常流媒体
