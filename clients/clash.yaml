@@ -10,13 +10,6 @@ proxy-groups:
     include-all: true
 
 rule-providers:
-  reject:
-    type: http
-    behavior: domain
-    url: "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/reject.txt"
-    path: ./ruleset/loyalsoldier/reject.yaml
-    interval: 86400
-
   icloud:
     type: http
     behavior: domain
@@ -88,13 +81,13 @@ rule-providers:
     interval: 86400
 
 rules:
-  # 阻止 QUIC (UDP 443)，解决 YouTube 假死并强制浏览器走高速 TCP (HTTP/2)
-  - AND,((NETWORK,udp),(DST-PORT,443)),REJECT
+  # 仅针对 YouTube 阻止 QUIC (UDP 443)，解决播放假死并强制走高速 TCP (HTTP/2)，避免误伤 Discord 等其他应用
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,googlevideo.com)),REJECT
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,youtube.com)),REJECT
 
-  # 基础应用与广告拦截
+  # 基础应用与局域网直连
   - RULE-SET,applications,DIRECT
   - RULE-SET,private,DIRECT
-  - RULE-SET,reject,REJECT
 
   # Steam 下载服务器探测、连接管理器与静态资源直连（跑满千兆带宽）
   - DOMAIN,client-download.steampowered.com,DIRECT
