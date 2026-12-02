@@ -29,7 +29,7 @@ flowchart LR
 
 - **免费千兆流量与 AI 纯净出口兼得**。Cloudflare 机房 IP（ASN 13335）被 Google Gemini 严格封锁。本架构在客户端精准分离流量。99% 的大流量娱乐走完全免费的千兆 Anycast，AI 业务自动切换至纯净专线，彻底杜绝 400 报错与人机验证。
 - **告别节点频繁横跳与 502**。停用无意义的海外机房 Actions 测速，固化本地真实网络筛选的高速 Anycast 入口。采用静态直连替代多节点轮询竞速，长连接极其稳固，杜绝断流与网关超时。
-- **解决 YouTube 播放假死缓冲**。针对 WebSocket 隧道不支持 UDP 的特性，配置内置 QUIC（UDP 443）阻断规则。强制浏览器秒切高速 TCP（HTTP/2），彻底消除视频起播与进度条拖拽时的假死现象。
+- **精准解决 YouTube 播放假死缓冲**。针对 WebSocket 隧道不支持 UDP 的特性，Clash/FlClash 配置针对 YouTube（`googlevideo.com` / `youtube.com`）阻断 QUIC（UDP 443），强制走高速 TCP（HTTP/2）消除假死，同时避免误伤 Discord 等其他应用；Shadowrocket 通过 `block-quic = all-proxy` 处理。
 - **全生态全设备统一配置**。一套设计对齐所有设备：iPhone、iPad、Windows、Mac 以及客厅中的 LG webOS OLED 电视，真正做到一次调优、全屋共享。
 
 ## 客户端一键配置
@@ -40,15 +40,15 @@ flowchart LR
   https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
   ```
 - **FlClash（本地配置模式）**：运行 `python3 scripts/generate_local_config.py`，并在客户端选择「从本地文件导入」生成的 `clients/flclash.local.yaml`，免去在线转换故障烦恼。
-- 自动生成“日常流媒体”与“AI-专线”分组，内嵌 QUIC 阻断与 YouTube 规则。
+- 自动生成“日常流媒体”、“AI-专线”与“Discord”分组，内嵌 YouTube 专属 QUIC 阻断规则。
 
-### 2. Shadowrocket (iOS)
+### 2. Shadowrocket (iOS / macOS)
 1. 在小火箭“配置”页面点击“从 URL 添加”，输入以下地址并下载应用：
    ```
    https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf
    ```
 2. 在首页确保“全局路由”设置为“配置”。
-3. 首页自动展示两大专线分组，自动执行分流。
+3. 首页自动展示三大专线分组，自动执行分流。
 
 ### 3. LG webOS 电视
 与本项目仓库的 `104.25.240.67` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
@@ -59,6 +59,7 @@ flowchart LR
 |---|---|---|
 | **`日常流媒体`** | `CF-MEDIA` | 负责 YouTube、Twitter/X、GitHub 及通用下载。千兆带宽，完全免费。 |
 | **`AI-专线`** | `GCP-AI-SS` / `GCP-AI` / `TT` | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等 AI 业务。支持通过 `CF-MEDIA` 链式落地（`Shadowsocks` 免嵌套 Reality 抖动）。 |
+| **`Discord`** | `CF-MEDIA`（备选 `GCP-AI-SS`） | 独立承载 Discord 消息、WebSocket 与图床流量；配合低负载 `PROXYIP` 保留千兆带宽，也可一键切至 `GCP-AI-SS` 备用（不占用 `TT`）。 |
 
 ## 安全与隐私说明
 

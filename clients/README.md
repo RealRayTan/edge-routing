@@ -44,8 +44,8 @@ https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/clash.yam
 ```bash
 python3 scripts/generate_local_config.py
 ```
-运行后将自动结合本地最优 Anycast 入口（`.work/node-profile.json`）与可选私有 AI 节点（`.work/ai-node.json`，支持 `ss` / `vless` 与 `dialer_proxy` 链式配置），在 `clients/flclash.local.yaml` 输出就绪配置。在 FlClash 中选择「配置 -> 从本地文件导入」即可秒级连通，无需依赖任何第三方转换后端。在 Windows 上使用 Antigravity 等会绕过系统代理的桌面/CLI 工具时，需在 FlClash 中保持开启「虚拟网卡（TUN）」。
+运行后将自动结合本地最优 Anycast 入口（`.work/node-profile.json`，支持保留自定义 `transport.path` 如 `/proxyip=...`）与可选私有 AI 节点（`.work/ai-node.json`，支持 `ss` / `vless` 与 `dialer_proxy` 链式配置），在 `clients/flclash.local.yaml` 输出就绪配置。在 FlClash 中选择「配置 -> 从本地文件导入」即可秒级连通，无需依赖任何第三方转换后端。在 Windows 上使用 Antigravity 等会绕过系统代理的桌面/CLI 工具时，需在 FlClash 中保持开启「虚拟网卡（TUN）」。
 
-配置均内置 QUIC (UDP 443) 阻断规则，防止 YouTube 视频在无 UDP 支持的 EdgeTunnel 上遭遇缓冲卡死，强制浏览器使用高速 TCP (HTTP/2) 流畅播放。
+Clash 配置已将 QUIC (UDP 443) 阻断限定为 YouTube 域名（`googlevideo.com` / `youtube.com`），防止视频缓冲卡死的同时避免误伤 Discord 等其他应用；Shadowrocket 则通过 `block-quic = all-proxy` 处理并关闭了全局 IPv6，减少双栈探测延迟。
 
 参考：[分组及自动更新说明](https://github.com/LOWERTOP/Shadowrocket/wiki) · [分组配置语法](https://github.com/LOWERTOP/Shadowrocket/blob/main/lazy_group.conf)
