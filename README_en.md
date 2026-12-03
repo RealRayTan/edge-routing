@@ -72,7 +72,7 @@ Fully aligned with the `104.24.147.56` high-throughput node in this repository. 
 This project includes end-to-end health checking tools to ensure all published endpoints provide working outbound connectivity:
 
 ```bash
-# Run unit tests (33 unit tests passing)
+# Run unit tests (16 unit tests passing)
 python3 -m unittest discover -s tests -v
 
 # End-to-end chain verification and routing check
