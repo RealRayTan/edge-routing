@@ -84,9 +84,12 @@ rule-providers:
     interval: 86400
 
 rules:
-  # 仅针对 YouTube 阻止 QUIC (UDP 443)，解决播放假死并强制走高速 TCP (HTTP/2)，避免误伤 Discord 等其他应用
+  # 针对 YouTube 与 X/Twitter 阻止 QUIC (UDP 443)，强制走高速 TCP (HTTP/2)，避免 udp: false 触发超时假死且不误伤 Discord
   - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,googlevideo.com)),REJECT
   - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,youtube.com)),REJECT
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,x.com)),REJECT
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,twitter.com)),REJECT
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,twimg.com)),REJECT
 
   # 基础应用与局域网直连
   - RULE-SET,applications,DIRECT

@@ -29,7 +29,7 @@ flowchart LR
 
 - **免费千兆流量与 AI 纯净出口兼得**。Cloudflare 机房 IP（ASN 13335）被 Google Gemini 严格封锁。本架构在客户端精准分离流量。99% 的大流量娱乐走完全免费的千兆 Anycast，AI 业务自动切换至纯净专线，彻底杜绝 400 报错与人机验证。
 - **告别节点频繁横跳与 502**。停用无意义的海外机房 Actions 测速，固化本地真实网络筛选的高速 Anycast 入口。采用静态直连替代多节点轮询竞速，长连接极其稳固，杜绝断流与网关超时。
-- **精准解决 YouTube 播放假死缓冲**。针对 WebSocket 隧道不支持 UDP 的特性，Clash/FlClash 配置针对 YouTube（`googlevideo.com` / `youtube.com`）阻断 QUIC（UDP 443），强制走高速 TCP（HTTP/2）消除假死，同时避免误伤 Discord 等其他应用；Shadowrocket 通过 `block-quic = all-proxy` 处理。
+- **精准解决 YouTube 与 X 播放/加载假死**。针对 WebSocket 隧道不支持 UDP 的特性，Clash/FlClash 配置针对 YouTube（`googlevideo.com` / `youtube.com`）与 X/Twitter（`x.com` / `twitter.com` / `twimg.com`）阻断 QUIC（UDP 443），强制走高速 TCP（HTTP/2）消除超时假死，同时避免误伤 Discord 等其他应用；Shadowrocket 通过 `block-quic = all-proxy` 处理。
 - **全生态全设备统一配置**。一套设计对齐所有设备：iPhone、iPad、Windows、Mac 以及客厅中的 LG webOS OLED 电视，真正做到一次调优、全屋共享。
 
 ## 客户端一键配置
