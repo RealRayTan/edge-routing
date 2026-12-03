@@ -9,7 +9,7 @@ flowchart LR
     client["全平台客户端 (iOS / PC / Mac / LG 电视)"]
     
     subgraph media["日常流媒体通道 (CF-MEDIA)"]
-        entry["Anycast 优选入口 (本地测速固化 104.25.240.67)"]
+        entry["Anycast 优选入口 (本地测速固化 104.24.147.56)"]
         worker["EdgeTunnel (Pages 运行时)"]
         dest_gen["通用站点 (YouTube 4K / GitHub / Twitter / 常用下载)"]
         entry --> worker --> dest_gen
@@ -51,7 +51,7 @@ flowchart LR
 3. 首页自动展示三大专线分组，自动执行分流。
 
 ### 3. LG webOS 电视
-与本项目仓库的 `104.25.240.67` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
+与本项目仓库的 `104.24.147.56` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
 
 ## 策略组设计
 
@@ -65,7 +65,7 @@ flowchart LR
 
 - **零凭据暴露**。仓库中发布的 `clash.yaml` 与 `shadowrocket.conf` 仅包含分流规则集与策略组结构，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；私有节点参数（`.work/`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
 - **无法单独作为代理连接**。他人仅下载这些配置文件无法连接到任何代理服务。客户端必须由使用者自行绑定并导入属于自己的节点订阅后方能生效。
-- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.25.240.67` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
+- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.24.147.56` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
 
 ## 验证与测试
 
@@ -76,5 +76,5 @@ flowchart LR
 python3 -m unittest discover -s tests -v
 
 # 端到端链路可用性与分流检测
-python3 scripts/verify_chain.py --ip 104.25.240.67
+python3 scripts/verify_chain.py --ip 104.24.147.56
 ```

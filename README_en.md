@@ -9,7 +9,7 @@ flowchart LR
     client["All-Platform Clients (iOS / PC / Mac / LG TV)"]
     
     subgraph media["Daily Streaming Channel (CF-MEDIA)"]
-        entry["Anycast Preferred Entrance (Locally Verified 104.25.240.67)"]
+        entry["Anycast Preferred Entrance (Locally Verified 104.24.147.56)"]
         worker["EdgeTunnel (Pages Runtime)"]
         dest_gen["General Sites (YouTube 4K / GitHub / Twitter / Downloads)"]
         entry --> worker --> dest_gen
@@ -51,7 +51,7 @@ flowchart LR
 3. The client automatically splits daily media, AI, and Discord traffic.
 
 ### 3. LG webOS TV
-Fully aligned with the `104.25.240.67` high-throughput node in this repository. Serves as the primary endpoint for Alcyone on the TV, ensuring fast poster artwork fetching and uninterrupted 4K YouTube streaming.
+Fully aligned with the `104.24.147.56` high-throughput node in this repository. Serves as the primary endpoint for Alcyone on the TV, ensuring fast poster artwork fetching and uninterrupted 4K YouTube streaming.
 
 ## Routing Group Design
 
@@ -65,7 +65,7 @@ Fully aligned with the `104.25.240.67` high-throughput node in this repository. 
 
 - **Zero credential leakage**. The published `clash.yaml` and `shadowrocket.conf` contain routing rules and strategy groups only. **They contain no proxies, private domains, UUID secrets, or subscription tokens**. Private node profiles (`.work/`), generated local configs (`clients/*.local.yaml`), and node QR codes (`clients/*.png`) are excluded via `.gitignore`.
 - **Cannot function as standalone proxies**. Third parties downloading these files cannot connect to any proxy server. Clients require users to supply their own backend subscription.
-- **Public Anycast IP**. The address `104.25.240.67` in `ip.txt` is an official public Cloudflare CDN Anycast endpoint, not a private server. Without valid VLESS credentials, no tunnel can be established.
+- **Public Anycast IP**. The address `104.24.147.56` in `ip.txt` is an official public Cloudflare CDN Anycast endpoint, not a private server. Without valid VLESS credentials, no tunnel can be established.
 
 ## Verification and Testing
 
@@ -76,5 +76,5 @@ This project includes end-to-end health checking tools to ensure all published e
 python3 -m unittest discover -s tests -v
 
 # End-to-end chain verification and routing check
-python3 scripts/verify_chain.py --ip 104.25.240.67
+python3 scripts/verify_chain.py --ip 104.24.147.56
 ```
