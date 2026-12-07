@@ -1,11 +1,14 @@
+import { EntranceNode } from "./github.js";
 import { AiNodeConfig, NodeProfile, UpstreamError } from "./types.js";
 
 function yamlQuote(value: string): string {
   return JSON.stringify(value);
 }
 
-function renderAiProxy(ai: AiNodeConfig): string {
-  const dialerLine = ai.dialer_proxy ? `\n    dialer-proxy: ${ai.dialer_proxy}` : "";
+function renderAiProxy(ai: AiNodeConfig, useFallback: boolean): string {
+  const effectiveDialer =
+    useFallback && ai.dialer_proxy === "CF-MEDIA" ? "CF-FALLBACK" : ai.dialer_proxy;
+  const dialerLine = effectiveDialer ? `\n    dialer-proxy: ${effectiveDialer}` : "";
 
   if (ai.type === "ss") {
     const port = ai.port ?? 8443;
@@ -44,13 +47,19 @@ function renderAiProxy(ai: AiNodeConfig): string {
  * Render a complete Mihomo / Murge YAML profile matching scripts/generate_local_config.py.
  */
 export function renderClashConfig(params: {
-  ip: string;
+  entrances?: EntranceNode[];
+  ip?: string;
   port?: number;
   nodeProfile: NodeProfile;
   aiNodes: AiNodeConfig[];
   clashTemplate: string;
 }): string {
-  const { ip, port = 443, nodeProfile, aiNodes, clashTemplate } = params;
+  const { nodeProfile, aiNodes, clashTemplate } = params;
+  const entrances: EntranceNode[] =
+    params.entrances && params.entrances.length > 0
+      ? params.entrances
+      : [{ ip: params.ip ?? "", port: params.port ?? 443, name: "CF-MEDIA" }];
+  const useFallback = entrances.length > 1;
 
   const idx = clashTemplate.indexOf("rule-providers:");
   if (idx === -1) {
@@ -66,17 +75,50 @@ export function renderClashConfig(params: {
   const sni = nodeProfile.tls?.server_name || host;
   const uuid = nodeProfile.uuid;
 
+  const cfProxyYaml = entrances
+    .map(
+      (entry) => `  - name: ${yamlQuote(entry.name)}
+    type: vless
+    server: ${entry.ip}
+    port: ${entry.port}
+    uuid: ${uuid}
+    network: ws
+    tls: true
+    udp: false
+    servername: ${sni}
+    client-fingerprint: chrome
+    ws-opts:
+      path: ${yamlQuote(wsPath)}
+      headers:
+        Host: ${yamlQuote(host)}`,
+    )
+    .join("\n");
+
   const aiQuotedNames = aiNodes.map((ai) => yamlQuote(ai.name));
   const aiGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
   const aiGroupLines = aiGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const discordGroupProxies = [
-    yamlQuote("日常流媒体"),
-    ...aiGroupProxies.filter((item) => item !== yamlQuote("日常流媒体")),
-  ];
-  const discordGroupLines = discordGroupProxies.map((item) => `      - ${item}`).join("\n");
+  const socialGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
+  const socialGroupLines = socialGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const aiProxyYaml = aiNodes.map(renderAiProxy).join("");
+  const entranceQuotedNames = entrances.map((entry) => yamlQuote(entry.name));
+  const fallbackGroupBlock = useFallback
+    ? `  - name: CF-FALLBACK
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    lazy: true
+    proxies:
+${entranceQuotedNames.map((item) => `      - ${item}`).join("\n")}
+`
+    : "";
+
+  const mediaGroupProxies = useFallback
+    ? [yamlQuote("CF-FALLBACK"), ...entranceQuotedNames, "DIRECT"]
+    : [entranceQuotedNames[0], "DIRECT"];
+  const mediaGroupLines = mediaGroupProxies.map((item) => `      - ${item}`).join("\n");
+
+  const aiProxyYaml = aiNodes.map((ai) => renderAiProxy(ai, useFallback)).join("");
 
   const proxyEntry = `# Murge / Mihomo / FlClash 统一订阅配置 (由 CF Worker 动态生成)
 port: 7890
@@ -156,27 +198,13 @@ dns:
     - 119.29.29.29
 
 proxies:
-  - name: "CF-MEDIA"
-    type: vless
-    server: ${ip}
-    port: ${port}
-    uuid: ${uuid}
-    network: ws
-    tls: true
-    udp: false
-    servername: ${sni}
-    client-fingerprint: chrome
-    ws-opts:
-      path: ${yamlQuote(wsPath)}
-      headers:
-        Host: ${yamlQuote(host)}
+${cfProxyYaml}
 ${aiProxyYaml}
 proxy-groups:
-  - name: 日常流媒体
+${fallbackGroupBlock}  - name: 日常流媒体
     type: select
     proxies:
-      - "CF-MEDIA"
-      - DIRECT
+${mediaGroupLines}
   - name: AI-专线
     type: select
     proxies:
@@ -184,7 +212,11 @@ ${aiGroupLines}
   - name: Discord
     type: select
     proxies:
-${discordGroupLines}
+${socialGroupLines}
+  - name: Twitter/X
+    type: select
+    proxies:
+${socialGroupLines}
 `;
 
   return `${proxyEntry}\n${rulesAndProviders}`;

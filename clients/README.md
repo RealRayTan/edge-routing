@@ -19,9 +19,11 @@ Apple、WeChat、Global、China 改为原生 Shadowrocket 格式；Apple、Globa
 配置的 `update-url` 已指向本仓库合并版。远程规则集仍来自各原作者并随其更新。配置源码保持精简，去掉了教学示例注释和空配置项。
 
 策略组包含以下专线：
-- `日常流媒体`：默认直连 `CF-MEDIA`（由 EdgeTunnel 订阅提供），专职负责 YouTube 4K、Twitter/X、GitHub 及通用下载，享受极速千兆带宽。
-- `AI-专线`：独立调度 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等对出口 IP 敏感的 AI 业务。支持接入 `GCP-AI-SS`（配合 `CF-MEDIA` 前置代理链式落地，避免嵌套 Reality 握手失败）、`GCP-AI` 或 `TT` 备用节点，彻底杜绝地区风控限制。
-- `Discord`：独立承载 Discord 消息、WebSocket 与图床流量，默认走 `CF-MEDIA`（保留千兆带宽，推荐配合低负载 `PROXYIP`），也可一键切到 `GCP-AI-SS` 备用（不含付费 `TT` 节点）。
+- `CF-FALLBACK`：由主入口 `CF-MEDIA`（HKG `104.17.214.48`）与两个 LAX 热备（`CF-MEDIA-BK1`、`CF-MEDIA-BK2`）组成的 `fallback` 故障切换组，仅在主节点超时异常时切换。
+- `日常流媒体`：默认走 `CF-FALLBACK`，专职负责 YouTube 4K、GitHub 及通用大流量下载，享受免费千兆带宽。
+- `AI-专线`：独立调度 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等对出口 IP 敏感的 AI 业务。支持接入 `GCP-AI-SS`（配合 `CF-FALLBACK` / `CF-MEDIA` 前置代理链式落地，避免嵌套 Reality 握手失败）、`GCP-AI` 或 `TT` 备用节点，彻底杜绝地区风控限制。
+- `Discord`：独立承载 Discord 消息、WebSocket 与图床流量，默认走 `GCP-AI-SS` 以避开公共 `PROXYIP` 二次绕路拥堵，也可一键切回 `CF-FALLBACK` / `日常流媒体`（节省 GCP 流量，不含付费 `TT` 节点）。
+- `Twitter/X`：独立承载 X / Twitter 信息流、API 与图床流量，默认走 `GCP-AI-SS` 避开 Cloudflare 公共 `PROXYIP` 卡顿，也可一键切回 `CF-FALLBACK` / `日常流媒体`。
 
 无需开启频繁的心跳探测与节点竞速，长连接极其稳固，杜绝频繁切换导致的连接中断与 502 错误。
 

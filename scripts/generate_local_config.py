@@ -7,11 +7,69 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def render_ai_proxy(ai):
+def parse_entrance_ips(ip_txt: str):
+    """Parse all active entrance IPs, ports, and labels from ip.txt."""
+    lines = [
+        line.strip()
+        for line in ip_txt.splitlines()
+        if line.strip() and not line.strip().startswith('#')
+    ]
+    if not lines:
+        raise RuntimeError("ip.txt contains no active entrance line")
+
+    used_names = set()
+    entrances = []
+    for index, raw_line in enumerate(lines):
+        if '#' in raw_line:
+            without_label, raw_label = raw_line.split('#', 1)
+            without_label = without_label.strip()
+            raw_label = raw_label.strip()
+        else:
+            without_label = raw_line
+            raw_label = ""
+
+        if not without_label:
+            raise RuntimeError("ip.txt entrance line is empty")
+
+        port = 443
+        if without_label.startswith('['):
+            close_idx = without_label.find(']')
+            if close_idx == -1:
+                raise RuntimeError("ip.txt contains malformed IPv6 bracket")
+            ip = without_label[1:close_idx].strip()
+            rest = without_label[close_idx + 1:].strip()
+            if rest.startswith(':'):
+                port = int(rest[1:])
+        elif without_label.count(':') == 1:
+            ip, port_str = without_label.split(':', 1)
+            ip = ip.strip()
+            port = int(port_str.strip())
+        else:
+            ip = without_label
+
+        if not ip or not (1 <= port <= 65535):
+            raise RuntimeError(f"ip.txt contains invalid entrance: {raw_line}")
+
+        base_name = raw_label or ('CF-MEDIA' if index == 0 else f'CF-MEDIA-BK{index}')
+        name = base_name
+        suffix = 2
+        while name in used_names:
+            name = f'{base_name}-{suffix}'
+            suffix += 1
+        used_names.add(name)
+        entrances.append({'ip': ip, 'port': port, 'name': name})
+
+    return entrances
+
+
+def render_ai_proxy(ai, use_fallback=False):
     """Render an optional private AI-专线 proxy entry for Mihomo / FlClash."""
     ai_type = ai.get('type', 'vless')
     ai_name = ai.get('name', 'GCP-AI')
-    dialer_line = f"\n    dialer-proxy: {ai['dialer_proxy']}" if ai.get('dialer_proxy') else ""
+    dialer = ai.get('dialer_proxy')
+    if use_fallback and dialer == 'CF-MEDIA':
+        dialer = 'CF-FALLBACK'
+    dialer_line = f"\n    dialer-proxy: {dialer}" if dialer else ""
 
     if ai_type == 'ss':
         return f"""  - name: "{ai_name}"
@@ -47,8 +105,9 @@ def generate():
     ip_file = ROOT / 'ip.txt'
     if not ip_file.exists():
         raise RuntimeError("Missing ip.txt")
-    ip_line = ip_file.read_text().strip().splitlines()[0]
-    ip = ip_line.split(':')[0]
+    entrances = parse_entrance_ips(ip_file.read_text())
+    use_fallback = len(entrances) > 1
+    ip = entrances[0]['ip']
 
     profile_file = ROOT / '.work' / 'node-profile.json'
     if not profile_file.exists():
@@ -63,6 +122,24 @@ def generate():
     sni = profile.get('tls', {}).get('server_name') or host
     uuid = profile.get('uuid', '')
 
+    cf_proxy_yaml = "\n".join(
+        f"""  - name: {json.dumps(entry['name'])}
+    type: vless
+    server: {entry['ip']}
+    port: {entry['port']}
+    uuid: {uuid}
+    network: ws
+    tls: true
+    udp: false
+    servername: {sni}
+    client-fingerprint: chrome
+    ws-opts:
+      path: {json.dumps(ws_path)}
+      headers:
+        Host: {json.dumps(host)}"""
+        for entry in entrances
+    )
+
     ai_proxy_blocks = []
     ai_group_proxies = ['"日常流媒体"', "DIRECT"]
     ai_file = ROOT / '.work' / 'ai-node.json'
@@ -71,14 +148,28 @@ def generate():
         ai_items = raw_ai if isinstance(raw_ai, list) else [raw_ai]
         for ai in reversed(ai_items):
             ai_group_proxies.insert(0, f'"{ai.get("name", "GCP-AI")}"')
-        ai_proxy_blocks = [render_ai_proxy(ai) for ai in ai_items]
+        ai_proxy_blocks = [render_ai_proxy(ai, use_fallback=use_fallback) for ai in ai_items]
 
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
-    discord_group_proxies = ['"日常流媒体"'] + [
-        item for item in ai_group_proxies if item != '"日常流媒体"'
-    ]
-    discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
+    social_group_lines = ai_group_lines
+
+    entrance_quoted_names = [json.dumps(entry['name']) for entry in entrances]
+    fallback_group_block = ""
+    if use_fallback:
+        fallback_entries = "\n".join(f"      - {item}" for item in entrance_quoted_names)
+        fallback_group_block = f"""  - name: CF-FALLBACK
+    type: fallback
+    url: https://www.gstatic.com/generate_204
+    interval: 300
+    lazy: true
+    proxies:
+{fallback_entries}
+"""
+        media_group_proxies = ['"CF-FALLBACK"'] + entrance_quoted_names + ["DIRECT"]
+    else:
+        media_group_proxies = [entrance_quoted_names[0], "DIRECT"]
+    media_group_lines = "\n".join(f"      - {item}" for item in media_group_proxies)
 
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)
 port: 7890
@@ -158,27 +249,13 @@ dns:
     - 119.29.29.29
 
 proxies:
-  - name: "CF-MEDIA"
-    type: vless
-    server: {ip}
-    port: 443
-    uuid: {uuid}
-    network: ws
-    tls: true
-    udp: false
-    servername: {sni}
-    client-fingerprint: chrome
-    ws-opts:
-      path: {ws_path}
-      headers:
-        Host: {host}
+{cf_proxy_yaml}
 {ai_proxy_yaml}
 proxy-groups:
-  - name: 日常流媒体
+{fallback_group_block}  - name: 日常流媒体
     type: select
     proxies:
-      - "CF-MEDIA"
-      - DIRECT
+{media_group_lines}
   - name: AI-专线
     type: select
     proxies:
@@ -186,7 +263,11 @@ proxy-groups:
   - name: Discord
     type: select
     proxies:
-{discord_group_lines}
+{social_group_lines}
+  - name: Twitter/X
+    type: select
+    proxies:
+{social_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')

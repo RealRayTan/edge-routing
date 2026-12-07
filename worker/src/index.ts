@@ -1,5 +1,5 @@
 import { verifyToken } from "./auth.js";
-import { fetchClashTemplate, fetchIpTxt, parseEntranceIp } from "./github.js";
+import { fetchClashTemplate, fetchIpTxt, parseEntranceIps } from "./github.js";
 import { renderClashConfig } from "./render-clash.js";
 import { renderShadowrocketSubscription } from "./render-shadowrocket.js";
 import { ConfigError, parseSecrets, UpstreamError } from "./types.js";
@@ -26,10 +26,9 @@ async function handleClash(
     fetchIpTxt(repo, branch),
     fetchClashTemplate(repo, branch),
   ]);
-  const { ip, port } = parseEntranceIp(ipTxt);
+  const entrances = parseEntranceIps(ipTxt);
   const yaml = renderClashConfig({
-    ip,
-    port,
+    entrances,
     nodeProfile,
     aiNodes,
     clashTemplate,
@@ -55,10 +54,9 @@ async function handleShadowrocket(
   const { nodeProfile, aiNodes } = parseSecrets(env);
   const mode = url.searchParams.get("nodes") === "cf" ? "cf" : "all";
   const ipTxt = await fetchIpTxt(repo, branch);
-  const { ip, port } = parseEntranceIp(ipTxt);
+  const entrances = parseEntranceIps(ipTxt);
   const body = renderShadowrocketSubscription({
-    ip,
-    port,
+    entrances,
     nodeProfile,
     aiNodes,
     mode,
@@ -85,7 +83,8 @@ async function handleHealth(
     fetchClashTemplate(repo, branch),
   ]);
   const upstreamMs = Date.now() - upstreamStart;
-  const { ip, port } = parseEntranceIp(ipTxt);
+  const entrances = parseEntranceIps(ipTxt);
+  const primary = entrances[0];
 
   const rulesIdx = clashTemplate.indexOf("rules:");
   const clashRuleLines =
@@ -101,8 +100,10 @@ async function handleHealth(
       ok: true,
       repo,
       branch,
-      ip,
-      port,
+      ip: primary.ip,
+      port: primary.port,
+      ips: entrances.map((entry) => entry.ip),
+      entrance_count: entrances.length,
       ai_node_count: aiNodes.length,
       ai_node_names: aiNodes.map((ai) => ai.name),
       clash_rule_lines: clashRuleLines,

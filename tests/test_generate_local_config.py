@@ -120,8 +120,62 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI-SS"', content)
             self.assertIn('  - name: Discord', content)
-            discord_section = content.split('  - name: Discord', 1)[1].split('rule-providers:', 1)[0]
+            discord_section = content.split('  - name: Discord', 1)[1].split('  - name: Twitter/X', 1)[0]
             self.assertLess(
-                discord_section.index('"日常流媒体"'),
                 discord_section.index('"GCP-AI-SS"'),
+                discord_section.index('"日常流媒体"'),
+            )
+            self.assertIn('  - name: Twitter/X', content)
+            twitter_section = content.split('  - name: Twitter/X', 1)[1].split('rule-providers:', 1)[0]
+            self.assertLess(
+                twitter_section.index('"GCP-AI-SS"'),
+                twitter_section.index('"日常流媒体"'),
+            )
+
+    def test_generates_fallback_group_for_multi_line_ip_txt(self):
+        with TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            (temp_path / 'ip.txt').write_text(
+                '104.17.214.48:443#CF-MEDIA\n'
+                '104.25.183.85:443#CF-MEDIA-BK1\n'
+                '108.162.192.177:443#CF-MEDIA-BK2\n'
+            )
+            work_dir = temp_path / '.work'
+            work_dir.mkdir()
+            (work_dir / 'node-profile.json').write_text(json.dumps({
+                'type': 'vless',
+                'uuid': 'test-uuid-1234',
+                'server_port': 443,
+                'tls': {'enabled': True, 'server_name': 'test.pages.dev'},
+                'transport': {'type': 'ws', 'path': '/proxyip=1.2.3.4:443', 'headers': {'Host': 'test.pages.dev'}}
+            }))
+            (work_dir / 'ai-node.json').write_text(json.dumps({
+                'name': 'GCP-AI-SS',
+                'type': 'ss',
+                'server': '198.51.100.10',
+                'port': 8443,
+                'cipher': 'aes-256-gcm',
+                'password': 'secret-ss-password',
+                'dialer_proxy': 'CF-MEDIA'
+            }))
+            clients_dir = temp_path / 'clients'
+            clients_dir.mkdir()
+            (clients_dir / 'clash.yaml').write_text('rule-providers:\n  dummy: test\nrules:\n  - DIRECT\n')
+
+            with patch('scripts.generate_local_config.ROOT', temp_path):
+                generate()
+
+            content = (clients_dir / 'flclash.local.yaml').read_text()
+            self.assertIn('name: "CF-MEDIA"', content)
+            self.assertIn('name: "CF-MEDIA-BK1"', content)
+            self.assertIn('name: "CF-MEDIA-BK2"', content)
+            self.assertIn('server: 104.17.214.48', content)
+            self.assertIn('server: 104.25.183.85', content)
+            self.assertIn('server: 108.162.192.177', content)
+            self.assertIn('dialer-proxy: CF-FALLBACK', content)
+            self.assertIn('  - name: CF-FALLBACK\n    type: fallback', content)
+            media_section = content.split('  - name: 日常流媒体', 1)[1].split('  - name: AI-专线', 1)[0]
+            self.assertLess(
+                media_section.index('"CF-FALLBACK"'),
+                media_section.index('"CF-MEDIA"'),
             )

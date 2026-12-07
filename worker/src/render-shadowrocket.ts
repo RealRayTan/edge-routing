@@ -1,3 +1,4 @@
+import { EntranceNode } from "./github.js";
 import { AiNodeConfig, NodeProfile } from "./types.js";
 
 function toBase64Utf8(value: string): string {
@@ -42,13 +43,18 @@ function renderAiUri(ai: AiNodeConfig): string {
  * Render a Base64-encoded Shadowrocket node subscription payload.
  */
 export function renderShadowrocketSubscription(params: {
-  ip: string;
+  entrances?: EntranceNode[];
+  ip?: string;
   port?: number;
   nodeProfile: NodeProfile;
   aiNodes: AiNodeConfig[];
   mode: "all" | "cf";
 }): string {
-  const { ip, port = 443, nodeProfile, aiNodes, mode } = params;
+  const { nodeProfile, aiNodes, mode } = params;
+  const entrances: EntranceNode[] =
+    params.entrances && params.entrances.length > 0
+      ? params.entrances
+      : [{ ip: params.ip ?? "", port: params.port ?? 443, name: "CF-MEDIA" }];
 
   const host =
     nodeProfile.transport?.headers?.Host ||
@@ -56,18 +62,20 @@ export function renderShadowrocketSubscription(params: {
     "edgetunnel-trial.pages.dev";
   const wsPath = nodeProfile.transport?.path || "/";
   const sni = nodeProfile.tls?.server_name || host;
-  const cfHost = formatHostForUri(ip);
 
-  const cfUri =
-    `vless://${encodeURIComponent(nodeProfile.uuid)}@${cfHost}:${port}` +
-    `?encryption=none&security=tls` +
-    `&sni=${encodeURIComponent(sni)}` +
-    `&fp=chrome&type=ws` +
-    `&host=${encodeURIComponent(host)}` +
-    `&path=${encodeURIComponent(wsPath)}` +
-    `#${encodeURIComponent("CF-MEDIA")}`;
+  const uris = entrances.map((entry) => {
+    const cfHost = formatHostForUri(entry.ip);
+    return (
+      `vless://${encodeURIComponent(nodeProfile.uuid)}@${cfHost}:${entry.port}` +
+      `?encryption=none&security=tls` +
+      `&sni=${encodeURIComponent(sni)}` +
+      `&fp=chrome&type=ws` +
+      `&host=${encodeURIComponent(host)}` +
+      `&path=${encodeURIComponent(wsPath)}` +
+      `#${encodeURIComponent(entry.name)}`
+    );
+  });
 
-  const uris = [cfUri];
   if (mode === "all") {
     for (const ai of aiNodes) {
       uris.push(renderAiUri(ai));

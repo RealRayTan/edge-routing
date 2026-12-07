@@ -4,21 +4,21 @@ export type FetchLike = typeof fetch;
 
 const UPSTREAM_TIMEOUT_MS = 8000;
 
-/**
- * Parse the first active entrance IP and port from ip.txt.
- * Supports `104.24.147.56:443#CF-MEDIA`, `104.24.147.56`, and `[2606:4700::1]:443#label`.
- */
-export function parseEntranceIp(ipTxt: string): { ip: string; port: number } {
-  const firstLine = ipTxt
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .find((line) => line.length > 0 && !line.startsWith("#"));
+export interface EntranceNode {
+  ip: string;
+  port: number;
+  name: string;
+}
 
-  if (!firstLine) {
-    throw new UpstreamError("ip.txt contains no active entrance line");
-  }
+function parseSingleEntranceLine(
+  rawLine: string,
+  index: number,
+  usedNames: Set<string>,
+): EntranceNode {
+  const hashIdx = rawLine.indexOf("#");
+  const withoutLabel = (hashIdx === -1 ? rawLine : rawLine.slice(0, hashIdx)).trim();
+  const rawLabel = hashIdx === -1 ? "" : rawLine.slice(hashIdx + 1).trim();
 
-  const withoutLabel = firstLine.split("#", 1)[0].trim();
   if (!withoutLabel) {
     throw new UpstreamError("ip.txt entrance line is empty");
   }
@@ -61,7 +61,43 @@ export function parseEntranceIp(ipTxt: string): { ip: string; port: number } {
     throw new UpstreamError("ip.txt entrance IP is empty");
   }
 
-  return { ip, port };
+  const baseName = rawLabel || (index === 0 ? "CF-MEDIA" : `CF-MEDIA-BK${index}`);
+  let name = baseName;
+  let suffix = 2;
+  while (usedNames.has(name)) {
+    name = `${baseName}-${suffix}`;
+    suffix += 1;
+  }
+  usedNames.add(name);
+
+  return { ip, port, name };
+}
+
+/**
+ * Parse all active entrance IPs, ports, and labels from ip.txt.
+ * Supports `104.17.214.48:443#CF-MEDIA`, `104.17.214.48`, and `[2606:4700::1]:443#label`.
+ */
+export function parseEntranceIps(ipTxt: string): EntranceNode[] {
+  const lines = ipTxt
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+
+  if (lines.length === 0) {
+    throw new UpstreamError("ip.txt contains no active entrance line");
+  }
+
+  const usedNames = new Set<string>();
+  return lines.map((line, index) => parseSingleEntranceLine(line, index, usedNames));
+}
+
+/**
+ * Parse the first active entrance IP and port from ip.txt.
+ * Supports `104.24.147.56:443#CF-MEDIA`, `104.24.147.56`, and `[2606:4700::1]:443#label`.
+ */
+export function parseEntranceIp(ipTxt: string): { ip: string; port: number } {
+  const first = parseEntranceIps(ipTxt)[0];
+  return { ip: first.ip, port: first.port };
 }
 
 async function fetchRawFile(

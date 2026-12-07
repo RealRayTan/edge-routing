@@ -158,10 +158,66 @@ describe("edge-routing subscription worker", () => {
     expect(yaml).toContain("rule-providers:");
     expect(yaml).toContain("rules:");
 
-    const discordSection = yaml.split("  - name: Discord")[1].split("rule-providers:")[0];
-    expect(discordSection.indexOf('"日常流媒体"')).toBeLessThan(
-      discordSection.indexOf('"GCP-AI-SS"'),
+    const discordSection = yaml.split("  - name: Discord")[1].split("  - name: Twitter/X")[0];
+    expect(discordSection.indexOf('"GCP-AI-SS"')).toBeLessThan(
+      discordSection.indexOf('"日常流媒体"'),
     );
+    const twitterSection = yaml.split("  - name: Twitter/X")[1].split("rule-providers:")[0];
+    expect(twitterSection.indexOf('"GCP-AI-SS"')).toBeLessThan(
+      twitterSection.indexOf('"日常流媒体"'),
+    );
+  });
+
+  it("renders CF-FALLBACK and multi-entrance URIs when ip.txt has multiple entrances", async () => {
+    mockGitHubFetch({
+      ipBody: [
+        "104.17.214.48:443#CF-MEDIA",
+        "104.25.183.85:443#CF-MEDIA-BK1",
+        "108.162.192.177:443#CF-MEDIA-BK2",
+      ].join("\n"),
+    });
+
+    const clashRes = await callWorker(`/${TEST_TOKEN}/clash`);
+    expect(clashRes.status).toBe(200);
+    const yaml = await clashRes.text();
+    expect(yaml).toContain('name: "CF-MEDIA"');
+    expect(yaml).toContain('name: "CF-MEDIA-BK1"');
+    expect(yaml).toContain('name: "CF-MEDIA-BK2"');
+    expect(yaml).toContain("server: 104.17.214.48");
+    expect(yaml).toContain("server: 104.25.183.85");
+    expect(yaml).toContain("server: 108.162.192.177");
+    expect(yaml).toContain("dialer-proxy: CF-FALLBACK");
+    expect(yaml).toContain("  - name: CF-FALLBACK\n    type: fallback");
+
+    const srAllRes = await callWorker(`/${TEST_TOKEN}/shadowrocket`);
+    expect(srAllRes.status).toBe(200);
+    const decodedAll = decodeBase64Utf8(await srAllRes.text());
+    const linesAll = decodedAll.split("\n");
+    expect(linesAll).toHaveLength(4);
+    expect(linesAll[0]).toContain("@104.17.214.48:443");
+    expect(linesAll[0]).toContain("#CF-MEDIA");
+    expect(linesAll[1]).toContain("@104.25.183.85:443");
+    expect(linesAll[1]).toContain("#CF-MEDIA-BK1");
+    expect(linesAll[2]).toContain("@108.162.192.177:443");
+    expect(linesAll[2]).toContain("#CF-MEDIA-BK2");
+    expect(linesAll[3]).toContain("#GCP-AI-SS");
+
+    const srCfRes = await callWorker(`/${TEST_TOKEN}/shadowrocket?nodes=cf`);
+    expect(srCfRes.status).toBe(200);
+    const linesCf = decodeBase64Utf8(await srCfRes.text()).split("\n");
+    expect(linesCf).toHaveLength(3);
+    expect(linesCf[2]).toContain("#CF-MEDIA-BK2");
+
+    const healthRes = await callWorker(`/${TEST_TOKEN}/health`);
+    expect(healthRes.status).toBe(200);
+    const healthJson = JSON.parse(await healthRes.text()) as Record<string, unknown>;
+    expect(healthJson.ip).toBe("104.17.214.48");
+    expect(healthJson.ips).toEqual([
+      "104.17.214.48",
+      "104.25.183.85",
+      "108.162.192.177",
+    ]);
+    expect(healthJson.entrance_count).toBe(3);
   });
 
   it("renders VLESS Reality and multi-AI node arrays in Clash YAML", async () => {
