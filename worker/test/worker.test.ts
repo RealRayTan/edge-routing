@@ -158,14 +158,11 @@ describe("edge-routing subscription worker", () => {
     expect(yaml).toContain("rule-providers:");
     expect(yaml).toContain("rules:");
 
-    const discordSection = yaml.split("  - name: Discord")[1].split("  - name: Twitter/X")[0];
-    expect(discordSection.indexOf('"GCP-AI-SS"')).toBeLessThan(
-      discordSection.indexOf('"日常流媒体"'),
+    const discordSection = yaml.split("  - name: Discord")[1].split("rule-providers:")[0];
+    expect(discordSection.indexOf('"日常流媒体"')).toBeLessThan(
+      discordSection.indexOf('"GCP-AI-SS"'),
     );
-    const twitterSection = yaml.split("  - name: Twitter/X")[1].split("rule-providers:")[0];
-    expect(twitterSection.indexOf('"GCP-AI-SS"')).toBeLessThan(
-      twitterSection.indexOf('"日常流媒体"'),
-    );
+    expect(yaml).not.toContain("  - name: Twitter/X");
   });
 
   it("renders CF-FALLBACK and multi-entrance URIs when ip.txt has multiple entrances", async () => {

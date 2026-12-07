@@ -8,27 +8,27 @@
 flowchart LR
     client["全平台客户端 (iOS / PC / Mac / LG 电视)"]
     
-    subgraph media["日常流媒体通道 (CF-MEDIA / CF-FALLBACK)"]
-        entry["Anycast 优选入口 (主用 HKG 104.17.214.48 + LAX 双热备)"]
+    subgraph media["日常流媒体通道 (CF-MEDIA)"]
+        entry["Anycast 优选入口 (本地测速固化 104.16.39.201)"]
         worker["EdgeTunnel (Pages 运行时)"]
-        dest_gen["通用站点 (YouTube 4K / GitHub / 常用下载)"]
+        dest_gen["通用站点 (YouTube 4K / GitHub / Twitter / 常用下载)"]
         entry --> worker --> dest_gen
     end
     
-    subgraph ai["AI 与社交低延迟通道 (GCP-AI-SS)"]
-        node_ai["AI / 社交落地节点 (GCP-AI-SS 链式落地 / TT 备用)"]
-        dest_ai["高交互与风控业务 (Gemini / Antigravity / Discord / Twitter-X)"]
+    subgraph ai["AI 专线通道 (AI-专线)"]
+        node_ai["AI 落地节点 (GCP-AI-SS 链式落地 / TT 备用)"]
+        dest_ai["AI 服务 (Gemini / AI Studio / Antigravity / OpenAI / Claude)"]
         node_ai --> dest_ai
     end
 
     client -->|通用流量: 默认分流| entry
-    client -->|AI / Discord / Twitter-X 流量| node_ai
+    client -->|AI 流量: Gemini / Antigravity / OpenAI / Claude 等| node_ai
 ```
 
 ## 为什么需要本项目
 
 - **免费千兆流量与 AI 纯净出口兼得**。Cloudflare 机房 IP（ASN 13335）被 Google Gemini 严格封锁。本架构在客户端精准分离流量。99% 的大流量娱乐走完全免费的千兆 Anycast，AI 业务自动切换至纯净专线，彻底杜绝 400 报错与人机验证。
-- **告别节点频繁横跳与单点拥堵**。停用无意义的海外机房 Actions 测速，固化本地晚高峰实测 0 丢包的优选 Anycast 入口（主用 HKG `104.17.214.48`，搭配 `104.25.183.85` / `108.162.192.177` 组成 `CF-FALLBACK` 故障热备），长连接稳固且在主入口拥堵超时时自动切换。
+- **告别节点频繁横跳与 502**。停用无意义的海外机房 Actions 测速，固化本地真实网络筛选的高速 Anycast 入口 `104.16.39.201`。采用静态直连替代多节点轮询竞速，长连接极其稳固，杜绝断流与网关超时。
 - **精准解决 YouTube 与 X 播放/加载假死**。针对 WebSocket 隧道不支持 UDP 的特性，Clash/FlClash 配置针对 YouTube（`googlevideo.com` / `youtube.com`）与 X/Twitter（`x.com` / `twitter.com` / `twimg.com`）阻断 QUIC（UDP 443），强制走高速 TCP（HTTP/2）消除超时假死，同时避免误伤 Discord 等其他应用；Shadowrocket 通过 `block-quic = all-proxy` 处理。
 - **全生态全设备统一配置**。一套设计对齐所有设备：iPhone、iPad、Windows、Mac 以及客厅中的 LG webOS OLED 电视，真正做到一次调优、全屋共享。
 
@@ -66,7 +66,7 @@ flowchart LR
   https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
   ```
 - **FlClash / 离线兜底（本地配置模式）**：运行 `python3 scripts/generate_local_config.py`，并在客户端选择「从本地文件导入」生成的 `clients/flclash.local.yaml`，免去在线转换故障烦恼。
-- 自动生成`CF-FALLBACK`、`日常流媒体`、`AI-专线`、`Discord` 与 `Twitter/X` 分组，内嵌 YouTube 与 X/Twitter 专属 QUIC 阻断规则。
+- 自动生成“日常流媒体”、“AI-专线”与“Discord”分组，内嵌 YouTube 与 X/Twitter 专属 QUIC 阻断规则。
 
 ### 3. Shadowrocket (iOS / macOS)
 1. 在小火箭“配置”页面点击“从 URL 添加”，输入以下地址并下载应用：
@@ -77,23 +77,21 @@ flowchart LR
 3. 首页自动展示三大专线分组，自动执行分流。
 
 ### 4. LG webOS 电视
-与本项目仓库的首行主入口 `104.17.214.48`（HKG）保持一致。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
+与本项目仓库的 `104.16.39.201` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
 
 ## 策略组设计
 
 | 策略组名称 | 默认出口 | 承载业务与特性 |
 |---|---|---|
-| **`CF-FALLBACK`** | `CF-MEDIA` → `BK1` → `BK2` | `fallback` 故障热备组（主用 `104.17.214.48`，备用 `104.25.183.85` / `108.162.192.177`），仅在当前入口超时/异常时切换，避免频繁横跳。 |
-| **`日常流媒体`** | `CF-FALLBACK` | 负责 YouTube、GitHub 及通用大流量下载。千兆带宽，完全免费。 |
-| **`AI-专线`** | `GCP-AI-SS` / `GCP-AI` / `TT` | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等 AI 业务。支持通过 `CF-FALLBACK` 链式落地。 |
-| **`Discord`** | `GCP-AI-SS`（备选 `日常流媒体`） | 独立承载 Discord 消息、WebSocket 与图床流量；默认直走 `GCP-AI-SS` 避开公共 `PROXYIP` 二次绕路拥堵，也可一键切回 `日常流媒体` 节省 GCP 出站流量。 |
-| **`Twitter/X`** | `GCP-AI-SS`（备选 `日常流媒体`） | 独立承载 X / Twitter 信息流、API 与媒体图床；默认走 `GCP-AI-SS` 避开 Cloudflare 公共 `PROXYIP` 卡顿，也可一键切回 `日常流媒体`。 |
+| **`日常流媒体`** | `CF-MEDIA` | 负责 YouTube、Twitter/X、GitHub 及通用下载。千兆带宽，完全免费。 |
+| **`AI-专线`** | `GCP-AI-SS` / `TT` | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等 AI 业务。支持通过 `CF-MEDIA` 链式落地（`Shadowsocks` 免嵌套 Reality 抖动）。 |
+| **`Discord`** | `CF-MEDIA`（备选 `GCP-AI-SS`） | 独立承载 Discord 消息、WebSocket 与图床流量；配合低负载 `PROXYIP` 保留千兆带宽，也可一键切至 `GCP-AI-SS` 备用（不占用 `TT`）。 |
 
 ## 安全与隐私说明
 
 - **零凭据暴露**。仓库中发布的 `clash.yaml`、`shadowrocket.conf` 与 `worker/` 源码仅包含分流规则、模板逻辑与公开逻辑，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；所有私有节点凭据与 `SUB_TOKEN` 仅托管在 Cloudflare Worker Encrypted Secrets 中，本地私有文件（`.work/`、`.work/worker-token.txt`、`worker/.dev.vars`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
 - **无法单独作为代理连接**。他人仅下载这些配置文件无法连接到任何代理服务。客户端必须由使用者自行绑定并导入属于自己的节点订阅后方能生效。
-- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.17.214.48` 等地址均为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
+- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.16.39.201` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
 
 ## 验证与测试
 
@@ -107,5 +105,5 @@ python3 -m unittest discover -s tests -v
 cd worker && npm run types && npm run typecheck && npm test
 
 # 端到端链路可用性与分流检测
-python3 scripts/verify_chain.py --ip 104.17.214.48
+python3 scripts/verify_chain.py --ip 104.16.39.201
 ```

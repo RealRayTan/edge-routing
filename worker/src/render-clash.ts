@@ -98,8 +98,11 @@ export function renderClashConfig(params: {
   const aiGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
   const aiGroupLines = aiGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const socialGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
-  const socialGroupLines = socialGroupProxies.map((item) => `      - ${item}`).join("\n");
+  const discordGroupProxies = [
+    yamlQuote("日常流媒体"),
+    ...aiGroupProxies.filter((item) => item !== yamlQuote("日常流媒体")),
+  ];
+  const discordGroupLines = discordGroupProxies.map((item) => `      - ${item}`).join("\n");
 
   const entranceQuotedNames = entrances.map((entry) => yamlQuote(entry.name));
   const fallbackGroupBlock = useFallback
@@ -212,11 +215,7 @@ ${aiGroupLines}
   - name: Discord
     type: select
     proxies:
-${socialGroupLines}
-  - name: Twitter/X
-    type: select
-    proxies:
-${socialGroupLines}
+${discordGroupLines}
 `;
 
   return `${proxyEntry}\n${rulesAndProviders}`;

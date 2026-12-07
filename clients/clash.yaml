@@ -11,9 +11,6 @@ proxy-groups:
   - name: Discord
     type: select
     include-all: true
-  - name: Twitter/X
-    type: select
-    include-all: true
 
 rule-providers:
   icloud:
@@ -185,7 +182,7 @@ rules:
   - DOMAIN-SUFFIX,cursor.com,AI-专线
   - DOMAIN-SUFFIX,cursorapi.com,AI-专线
 
-  # Discord 独立分流（避开 CF-MEDIA 公共 PROXYIP 拥堵，默认使用 GCP-AI-SS）
+  # Discord 独立分流（避开 CF-MEDIA 公共 PROXYIP 拥堵，默认使用 CF-MEDIA，可一键切至 GCP-AI-SS）
   - DOMAIN-SUFFIX,discord.com,Discord
   - DOMAIN-SUFFIX,discord.gg,Discord
   - DOMAIN-SUFFIX,discord.media,Discord
@@ -198,16 +195,6 @@ rules:
   - DOMAIN-SUFFIX,discord-activities.com,Discord
   - DOMAIN-SUFFIX,discordactivities.com,Discord
   - DOMAIN,discord-attachments-uploads-prd.storage.googleapis.com,Discord
-
-  # Twitter/X 独立分流（避开 CF-MEDIA 公共 PROXYIP 拥堵，默认使用 GCP-AI-SS，可一键切回日常流媒体）
-  - DOMAIN-SUFFIX,x.com,Twitter/X
-  - DOMAIN-SUFFIX,twitter.com,Twitter/X
-  - DOMAIN-SUFFIX,twimg.com,Twitter/X
-  - DOMAIN-SUFFIX,t.co,Twitter/X
-  - DOMAIN-SUFFIX,twitpic.com,Twitter/X
-  - DOMAIN-SUFFIX,periscope.tv,Twitter/X
-  - DOMAIN-SUFFIX,pscp.tv,Twitter/X
-  - DOMAIN-SUFFIX,tweetdeck.com,Twitter/X
 
   # 海外服务
   - RULE-SET,google,日常流媒体

@@ -152,7 +152,10 @@ def generate():
 
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
-    social_group_lines = ai_group_lines
+    discord_group_proxies = ['"日常流媒体"'] + [
+        item for item in ai_group_proxies if item != '"日常流媒体"'
+    ]
+    discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
 
     entrance_quoted_names = [json.dumps(entry['name']) for entry in entrances]
     fallback_group_block = ""
@@ -263,11 +266,7 @@ proxy-groups:
   - name: Discord
     type: select
     proxies:
-{social_group_lines}
-  - name: Twitter/X
-    type: select
-    proxies:
-{social_group_lines}
+{discord_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')

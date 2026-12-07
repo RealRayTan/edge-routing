@@ -120,17 +120,12 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI-SS"', content)
             self.assertIn('  - name: Discord', content)
-            discord_section = content.split('  - name: Discord', 1)[1].split('  - name: Twitter/X', 1)[0]
+            discord_section = content.split('  - name: Discord', 1)[1].split('rule-providers:', 1)[0]
             self.assertLess(
-                discord_section.index('"GCP-AI-SS"'),
                 discord_section.index('"日常流媒体"'),
+                discord_section.index('"GCP-AI-SS"'),
             )
-            self.assertIn('  - name: Twitter/X', content)
-            twitter_section = content.split('  - name: Twitter/X', 1)[1].split('rule-providers:', 1)[0]
-            self.assertLess(
-                twitter_section.index('"GCP-AI-SS"'),
-                twitter_section.index('"日常流媒体"'),
-            )
+            self.assertNotIn('  - name: Twitter/X', content)
 
     def test_generates_fallback_group_for_multi_line_ip_txt(self):
         with TemporaryDirectory() as temp_dir:
