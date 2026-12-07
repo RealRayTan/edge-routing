@@ -33,6 +33,10 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('104.16.39.201', content)
             self.assertIn('test-uuid-1234', content)
             self.assertIn('test.pages.dev', content)
+            self.assertIn('sniffer:', content)
+            self.assertIn('dns:', content)
+            self.assertIn('enhanced-mode: fake-ip', content)
+            self.assertIn('https://223.5.5.5/dns-query', content)
             self.assertIn('rule-providers:', content)
             self.assertIn('rules:', content)
 

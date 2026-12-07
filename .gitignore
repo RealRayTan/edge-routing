@@ -7,5 +7,12 @@ clients/*.local.yaml
 *.local.yaml
 .DS_Store
 *.DS_Store
+worker/node_modules/
+worker/.wrangler/
+worker/.dev.vars
+worker/.dev.vars.*
+!worker/.dev.vars.example
+worker/dist/
+worker/worker-configuration.d.ts
 
 

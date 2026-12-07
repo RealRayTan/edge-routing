@@ -1,0 +1,13 @@
+declare namespace Cloudflare {
+  interface Env {
+    SUB_TOKEN?: string;
+    NODE_PROFILE_JSON?: string;
+    AI_NODES_JSON?: string;
+  }
+}
+
+interface Env {
+  SUB_TOKEN?: string;
+  NODE_PROFILE_JSON?: string;
+  AI_NODES_JSON?: string;
+}

@@ -27,10 +27,22 @@ Apple、WeChat、Global、China 改为原生 Shadowrocket 格式；Apple、Globa
 
 节点订阅更新与配置文件更新是两个独立设置。推荐使用本地测速固化的静态入口列表，并在小火箭中关闭频繁的自动订阅更新，避免由于入口 IP 频繁更换造成断连。
 
-## 桌面客户端配置 (Clash Verge Rev / FlClash)
+## 桌面客户端与统一订阅配置 (CF Worker / Murge / Clash Verge Rev / FlClash)
 
-### Clash Verge Rev (扩展配置 Merge 模式)
-在「扩展配置 (Merge)」中添加以下规则订阅，并与主订阅合并激活。若直连 GitHub 出现拦截，优先使用免翻 CDN 镜像：
+### CF Worker 统一订阅模式（推荐）
+将 `.work/` 节点凭据托管在 Cloudflare Worker Encrypted Secrets 中，Worker 实时拉取公开仓库最新的 `ip.txt` 与 `clients/clash.yaml` 动态拼装下发：
+```bash
+# 首次部署 Worker 后再同步 Secrets
+cd worker && npm run deploy
+cd .. && python3 scripts/sync_worker_secrets.py
+```
+- **推荐绑定自定义域名**（`https://<your-sub-domain>`）：默认 `*.workers.dev` 在国内受阻，且经由 `CF-MEDIA`（EdgeTunnel）代理回连会触发 Cloudflare `1101` 限制；使用自定义域名可在客户端**关闭「通过代理更新」直接直连刷新**。
+- **Murge / Mihomo 完整配置订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/clash`
+- **Shadowrocket 节点订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket`（默认下发全部节点；若在小火箭中保留了本地已绑定「代理通过 -> `CF-MEDIA`」的链式 `GCP-AI-SS` 节点，建议使用 `?nodes=cf` 并**留空订阅备注**，避免覆盖节点名称 `CF-MEDIA` 与本地链式绑定）
+- **自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（返回脱敏的入口 IP 与规则行数）
+
+### Clash Verge Rev / Murge (扩展配置 Merge 模式)
+在「扩展配置 (Merge) / 覆写」中添加以下规则订阅，并与主订阅合并激活。若直连 GitHub 出现拦截，优先使用免翻 CDN 镜像：
 ```
 https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
 ```
@@ -39,7 +51,7 @@ https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
 https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/clash.yaml
 ```
 
-### FlClash (单体独立配置模式)
+### FlClash / 离线兜底 (单体独立配置模式)
 由于 FlClash 不支持远程规则自动 Merge，且公共在线订阅转换服务存在格式兼容与故障风险，推荐直接在本地一键生成专属完整配置：
 ```bash
 python3 scripts/generate_local_config.py

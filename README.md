@@ -34,15 +34,41 @@ flowchart LR
 
 ## 客户端一键配置
 
-### 1. 桌面端 (Clash Verge Rev / FlClash)
-- **Clash Verge Rev（Merge 模式）**：在「扩展配置 (Merge)」中添加免翻 CDN 链接：
+### 1. CF Worker 统一订阅（推荐：Windows Murge + iOS/macOS Shadowrocket）
+如果希望在 Mac 或 Windows 改完仓库规则/`ip.txt` 并 `git push` 后，各设备直接通过 URL 更新（告别本地生成与文件传图/传配置），可部署 `worker/` 下的私有 Cloudflare Worker：
+1. 首次部署 Worker（创建服务并获取绑定域名）：
+   ```bash
+   cd worker && npm install && npx wrangler login && npm run deploy
+   ```
+2. 在项目根目录同步 `.work/` 私有节点凭据至 Cloudflare Worker Secrets（会自动生成高熵 `SUB_TOKEN`）：
+   ```bash
+   python3 scripts/sync_worker_secrets.py
+   ```
+3. **强烈推荐在 Cloudflare 绑定自定义子域名**（如 `https://<your-sub-domain>`）：
+   - 默认 `*.workers.dev` 在国内被阻断，且经由 `CF-MEDIA`（EdgeTunnel）代理回连 `*.workers.dev` 会触发 Cloudflare `1101` 限制；
+   - 绑定自定义子域名后，Murge 与 Shadowrocket 均可**关闭「通过代理更新」直连秒更**。
+4. 各端填入订阅地址：
+   - **Windows (Murge / Mihomo / FlClash)**：导入完整订阅 URL：
+     ```text
+     https://<your-sub-domain>/<SUB_TOKEN>/clash
+     ```
+   - **Shadowrocket (iOS / macOS)**：
+     - 节点订阅（默认下发全部节点；若需保留本地已绑好前置代理的链式 `GCP-AI-SS` 节点，请加 `?nodes=cf` 并在小火箭中**留空订阅备注**以保持节点名为 `CF-MEDIA`）：
+       ```text
+       https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket
+       ```
+     - 分流规则继续使用下方公开 `shadowrocket.conf` 的 `update-url`。
+   - **脱敏自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（仅返回入口 IP、节点名与规则行数，不输出任何密钥）。
+
+### 2. 桌面端 (Murge / Clash Verge Rev / FlClash 本地兜底)
+- **Murge / Clash Verge Rev（Merge / 覆写模式）**：添加免翻 CDN 链接作为规则覆写：
   ```
   https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
   ```
-- **FlClash（本地配置模式）**：运行 `python3 scripts/generate_local_config.py`，并在客户端选择「从本地文件导入」生成的 `clients/flclash.local.yaml`，免去在线转换故障烦恼。
-- 自动生成“日常流媒体”、“AI-专线”与“Discord”分组，内嵌 YouTube 专属 QUIC 阻断规则。
+- **FlClash / 离线兜底（本地配置模式）**：运行 `python3 scripts/generate_local_config.py`，并在客户端选择「从本地文件导入」生成的 `clients/flclash.local.yaml`，免去在线转换故障烦恼。
+- 自动生成“日常流媒体”、“AI-专线”与“Discord”分组，内嵌 YouTube 与 X/Twitter 专属 QUIC 阻断规则。
 
-### 2. Shadowrocket (iOS / macOS)
+### 3. Shadowrocket (iOS / macOS)
 1. 在小火箭“配置”页面点击“从 URL 添加”，输入以下地址并下载应用：
    ```
    https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf
@@ -50,7 +76,7 @@ flowchart LR
 2. 在首页确保“全局路由”设置为“配置”。
 3. 首页自动展示三大专线分组，自动执行分流。
 
-### 3. LG webOS 电视
+### 4. LG webOS 电视
 与本项目仓库的 `104.24.147.56` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
 
 ## 策略组设计
@@ -63,17 +89,20 @@ flowchart LR
 
 ## 安全与隐私说明
 
-- **零凭据暴露**。仓库中发布的 `clash.yaml` 与 `shadowrocket.conf` 仅包含分流规则集与策略组结构，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；私有节点参数（`.work/`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
+- **零凭据暴露**。仓库中发布的 `clash.yaml`、`shadowrocket.conf` 与 `worker/` 源码仅包含分流规则、模板逻辑与公开逻辑，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；所有私有节点凭据与 `SUB_TOKEN` 仅托管在 Cloudflare Worker Encrypted Secrets 中，本地私有文件（`.work/`、`.work/worker-token.txt`、`worker/.dev.vars`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
 - **无法单独作为代理连接**。他人仅下载这些配置文件无法连接到任何代理服务。客户端必须由使用者自行绑定并导入属于自己的节点订阅后方能生效。
 - **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.24.147.56` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
 
 ## 验证与测试
 
-本项目内置端到端链路健康自检脚本，确保发布节点具备完全的出站可用性：
+本项目内置端到端链路健康自检与 Worker 单元测试，确保发布节点与订阅服务均稳定可用：
 
 ```bash
-# 运行单元测试（16 项单元测试全部通过）
+# 运行 Python 单元测试（20 项单元测试全部通过）
 python3 -m unittest discover -s tests -v
+
+# 运行 Cloudflare Worker 类型检查与单元测试（9 项 Vitest 单测全部通过）
+cd worker && npm run types && npm run typecheck && npm test
 
 # 端到端链路可用性与分流检测
 python3 scripts/verify_chain.py --ip 104.24.147.56

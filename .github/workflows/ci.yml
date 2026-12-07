@@ -10,3 +10,27 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run unit tests
         run: python3 -m unittest discover -s tests -v
+
+  worker-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: worker/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Worker types
+        run: npm run types
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Run Worker unit tests
+        run: npm test
+      - name: Dry-run Worker deploy
+        run: npm run dry-run
+
