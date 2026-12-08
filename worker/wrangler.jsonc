@@ -21,6 +21,6 @@
     "GITHUB_BRANCH": "main"
   },
   "triggers": {
-    "crons": ["0 22 * * *", "30 10 * * 1-5", "30 5 * * 6,0"]
+    "crons": ["0 22 * * *", "30 10 * * MON-FRI", "30 5 * * SAT,SUN"]
   }
 }

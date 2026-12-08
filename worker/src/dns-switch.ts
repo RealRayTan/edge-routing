@@ -5,8 +5,8 @@ export type SwitchMode = "fast" | "stable";
 
 export const CRON_MODE_MAP: Record<string, SwitchMode> = {
   "0 22 * * *": "fast",
-  "30 10 * * 1-5": "stable",
-  "30 5 * * 6,0": "stable",
+  "30 10 * * MON-FRI": "stable",
+  "30 5 * * SAT,SUN": "stable",
 };
 
 const CF_API_TIMEOUT_MS = 8000;

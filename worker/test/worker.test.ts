@@ -462,7 +462,7 @@ describe("edge-routing subscription worker", () => {
 
     const envWithDns = buildTestEnv({ DNS_SWITCH_JSON: JSON.stringify(SAMPLE_DNS_SWITCH) });
 
-    for (const cron of ["0 22 * * *", "30 10 * * 1-5", "0 22 * * *", "30 5 * * 6,0"]) {
+    for (const cron of ["0 22 * * *", "30 10 * * MON-FRI", "0 22 * * *", "30 5 * * SAT,SUN"]) {
       const ctx = createExecutionContext();
       const ctrl = createScheduledController({ cron });
       await worker.scheduled(ctrl, envWithDns, ctx);
