@@ -1,3 +1,4 @@
 SUB_TOKEN=replace-with-64-char-hex-token
 NODE_PROFILE_JSON={"type":"vless","uuid":"00000000-0000-0000-0000-000000000000","server_port":443,"tls":{"enabled":true,"server_name":"example.pages.dev"},"transport":{"type":"ws","path":"/","headers":{"Host":"example.pages.dev"}}}
 AI_NODES_JSON={"name":"GCP-AI-SS","type":"ss","server":"198.51.100.10","port":8443,"cipher":"aes-256-gcm","password":"replace-me","dialer_proxy":"CF-MEDIA"}
+DNS_SWITCH_JSON={"entry_domain":"edge.example.com","zone_id":"replace-zone-id","record_id":"replace-record-id","api_token":"replace-scoped-dns-edit-token"}

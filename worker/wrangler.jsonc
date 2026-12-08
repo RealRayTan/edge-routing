@@ -19,5 +19,8 @@
   "vars": {
     "GITHUB_REPO": "RealRayTan/edge-routing",
     "GITHUB_BRANCH": "main"
+  },
+  "triggers": {
+    "crons": ["0 22 * * *", "30 10 * * 1-5", "30 5 * * 6,0"]
   }
 }

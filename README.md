@@ -59,6 +59,7 @@ flowchart LR
        ```
      - 分流规则继续使用下方公开 `shadowrocket.conf` 的 `update-url`。
    - **脱敏自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（仅返回入口 IP、节点名与规则行数，不输出任何密钥）。
+   - **可选：Worker Cron 自动切换灰云 DNS**：在 `.work/dns-switch.json` 配置灰云（`proxied: false`, `TTL = 60`）入口子域名与单 Zone `DNS:Edit` Token 并同步 Secrets 后，客户端统一指向该动态域名（无需手动切节点或更新订阅）；Worker 按定时任务在白天（06:00 BJT）切至 `#CF-FAST`、下班后（工作日 18:30 / 周末 13:30 BJT）切回 `#CF-MEDIA`，亦可通过 `https://<your-sub-domain>/<SUB_TOKEN>/switch?mode=fast|stable` 一键救急切换。
 
 ### 2. 桌面端 (Murge / Clash Verge Rev / FlClash 本地兜底)
 - **Murge / Clash Verge Rev（Merge / 覆写模式）**：添加免翻 CDN 链接作为规则覆写：

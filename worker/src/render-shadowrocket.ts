@@ -46,6 +46,7 @@ export function renderShadowrocketSubscription(params: {
   entrances?: EntranceNode[];
   ip?: string;
   port?: number;
+  entryDomain?: string;
   nodeProfile: NodeProfile;
   aiNodes: AiNodeConfig[];
   mode: "all" | "cf";
@@ -55,6 +56,10 @@ export function renderShadowrocketSubscription(params: {
     params.entrances && params.entrances.length > 0
       ? params.entrances
       : [{ ip: params.ip ?? "", port: params.port ?? 443, name: "CF-MEDIA" }];
+  const entryDomain = params.entryDomain?.trim();
+  const effectiveEntrances: EntranceNode[] = entryDomain
+    ? [{ ip: entryDomain, port: entrances[0].port, name: entrances[0].name }]
+    : entrances;
 
   const host =
     nodeProfile.transport?.headers?.Host ||
@@ -63,7 +68,7 @@ export function renderShadowrocketSubscription(params: {
   const wsPath = nodeProfile.transport?.path || "/";
   const sni = nodeProfile.tls?.server_name || host;
 
-  const uris = entrances.map((entry) => {
+  const uris = effectiveEntrances.map((entry) => {
     const cfHost = formatHostForUri(entry.ip);
     return (
       `vless://${encodeURIComponent(nodeProfile.uuid)}@${cfHost}:${entry.port}` +

@@ -118,3 +118,48 @@ class SyncWorkerSecretsTests(unittest.TestCase):
             self.assertTrue(captured["exists_during_run"])
             self.assertEqual(captured["content_during_run"], payload)
             self.assertFalse(Path(captured["cmd"][-1]).exists())
+
+    def test_dns_switch_secret_included_when_valid_and_skipped_when_placeholder(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_work_dir(root, with_ai=True)
+            dns_file = root / ".work" / "dns-switch.json"
+            dns_file.write_text(
+                json.dumps(
+                    {
+                        "entry_domain": "edge.example.test",
+                        "zone_id": "zone-secret-111",
+                        "record_id": "rec-secret-222",
+                        "api_token": "REPLACE_WITH_SCOPED_TOKEN",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                payload_skipped = build_secrets_payload(root)
+            self.assertNotIn("DNS_SWITCH_JSON", payload_skipped)
+            self.assertIn("Skipped DNS_SWITCH_JSON", buf.getvalue())
+
+            dns_file.write_text(
+                json.dumps(
+                    {
+                        "entry_domain": "edge.example.test",
+                        "zone_id": "zone-secret-111",
+                        "record_id": "rec-secret-222",
+                        "api_token": "cf-dns-token-secret-333",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            buf2 = io.StringIO()
+            with redirect_stdout(buf2):
+                payload_ok = sync_secrets(root=root, dry_run=True)
+            self.assertIn("DNS_SWITCH_JSON", payload_ok)
+            parsed_dns = json.loads(payload_ok["DNS_SWITCH_JSON"])
+            self.assertEqual(parsed_dns["entry_domain"], "edge.example.test")
+            output = buf2.getvalue()
+            self.assertNotIn("edge.example.test", output)
+            self.assertNotIn("zone-secret-111", output)
+            self.assertNotIn("rec-secret-222", output)
+            self.assertNotIn("cf-dns-token-secret-333", output)

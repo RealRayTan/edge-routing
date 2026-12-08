@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createExecutionContext,
+  createScheduledController,
   env as baseEnv,
   waitOnExecutionContext,
 } from "cloudflare:test";
@@ -42,6 +43,13 @@ const SAMPLE_VLESS_AI = {
   public_key: "test-public-key-xyz",
   short_id: "abcd1234",
   dialer_proxy: "CF-MEDIA",
+};
+
+const SAMPLE_DNS_SWITCH = {
+  entry_domain: "edge.example.test",
+  zone_id: "zone-secret-id-123",
+  record_id: "record-secret-id-456",
+  api_token: "cf-dns-edit-token-secret-789",
 };
 
 const SAMPLE_CLASH_TEMPLATE = `proxy-groups:
@@ -165,12 +173,11 @@ describe("edge-routing subscription worker", () => {
     expect(yaml).not.toContain("  - name: Twitter/X");
   });
 
-  it("renders CF-FALLBACK and multi-entrance URIs when ip.txt has multiple entrances", async () => {
+  it("renders flat select group and multi-entrance URIs when ip.txt has multiple entrances", async () => {
     mockGitHubFetch({
       ipBody: [
         "104.17.214.48:443#CF-MEDIA",
-        "104.25.183.85:443#CF-MEDIA-BK1",
-        "108.162.192.177:443#CF-MEDIA-BK2",
+        "104.25.183.85:443#CF-FAST",
       ].join("\n"),
     });
 
@@ -178,43 +185,36 @@ describe("edge-routing subscription worker", () => {
     expect(clashRes.status).toBe(200);
     const yaml = await clashRes.text();
     expect(yaml).toContain('name: "CF-MEDIA"');
-    expect(yaml).toContain('name: "CF-MEDIA-BK1"');
-    expect(yaml).toContain('name: "CF-MEDIA-BK2"');
+    expect(yaml).toContain('name: "CF-FAST"');
     expect(yaml).toContain("server: 104.17.214.48");
     expect(yaml).toContain("server: 104.25.183.85");
-    expect(yaml).toContain("server: 108.162.192.177");
-    expect(yaml).toContain("dialer-proxy: CF-FALLBACK");
-    expect(yaml).toContain("  - name: CF-FALLBACK\n    type: fallback");
+    expect(yaml).toContain("dialer-proxy: CF-MEDIA");
+    expect(yaml).not.toContain("CF-FALLBACK");
 
     const srAllRes = await callWorker(`/${TEST_TOKEN}/shadowrocket`);
     expect(srAllRes.status).toBe(200);
     const decodedAll = decodeBase64Utf8(await srAllRes.text());
     const linesAll = decodedAll.split("\n");
-    expect(linesAll).toHaveLength(4);
+    expect(linesAll).toHaveLength(3);
     expect(linesAll[0]).toContain("@104.17.214.48:443");
     expect(linesAll[0]).toContain("#CF-MEDIA");
     expect(linesAll[1]).toContain("@104.25.183.85:443");
-    expect(linesAll[1]).toContain("#CF-MEDIA-BK1");
-    expect(linesAll[2]).toContain("@108.162.192.177:443");
-    expect(linesAll[2]).toContain("#CF-MEDIA-BK2");
-    expect(linesAll[3]).toContain("#GCP-AI-SS");
+    expect(linesAll[1]).toContain("#CF-FAST");
+    expect(linesAll[2]).toContain("#GCP-AI-SS");
 
     const srCfRes = await callWorker(`/${TEST_TOKEN}/shadowrocket?nodes=cf`);
     expect(srCfRes.status).toBe(200);
     const linesCf = decodeBase64Utf8(await srCfRes.text()).split("\n");
-    expect(linesCf).toHaveLength(3);
-    expect(linesCf[2]).toContain("#CF-MEDIA-BK2");
+    expect(linesCf).toHaveLength(2);
+    expect(linesCf[1]).toContain("#CF-FAST");
 
     const healthRes = await callWorker(`/${TEST_TOKEN}/health`);
     expect(healthRes.status).toBe(200);
     const healthJson = JSON.parse(await healthRes.text()) as Record<string, unknown>;
     expect(healthJson.ip).toBe("104.17.214.48");
-    expect(healthJson.ips).toEqual([
-      "104.17.214.48",
-      "104.25.183.85",
-      "108.162.192.177",
-    ]);
-    expect(healthJson.entrance_count).toBe(3);
+    expect(healthJson.ips).toEqual(["104.17.214.48", "104.25.183.85"]);
+    expect(healthJson.entrance_count).toBe(2);
+    expect(healthJson.dns_switch_enabled).toBe(false);
   });
 
   it("renders VLESS Reality and multi-AI node arrays in Clash YAML", async () => {
@@ -308,5 +308,172 @@ describe("edge-routing subscription worker", () => {
     mockGitHubFetch({ clashBody: "rules:\n  - MATCH,DIRECT\n" });
     const invalidRes = await callWorker(`/${TEST_TOKEN}/clash`);
     expect(invalidRes.status).toBe(502);
+  });
+
+  it("renders single entry_domain node in clash and shadowrocket when DNS_SWITCH_JSON is configured", async () => {
+    mockGitHubFetch({
+      ipBody: "104.16.39.201:443#CF-MEDIA\n172.64.154.1:443#CF-FAST\n",
+    });
+    const envWithDns = {
+      DNS_SWITCH_JSON: JSON.stringify(SAMPLE_DNS_SWITCH),
+    };
+
+    const clashRes = await callWorker(`/${TEST_TOKEN}/clash`, {}, envWithDns);
+    expect(clashRes.status).toBe(200);
+    const yaml = await clashRes.text();
+    expect(yaml).toContain("server: edge.example.test");
+    expect(yaml).not.toContain("104.16.39.201");
+    expect(yaml).not.toContain("172.64.154.1");
+    expect(yaml).toContain('"edge.example.test"');
+
+    const srRes = await callWorker(`/${TEST_TOKEN}/shadowrocket?nodes=cf`, {}, envWithDns);
+    expect(srRes.status).toBe(200);
+    const lines = decodeBase64Utf8(await srRes.text()).split("\n");
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toContain("@edge.example.test:443");
+    expect(lines[0]).toContain("#CF-MEDIA");
+  });
+
+  it("handles /switch endpoint validation, idempotency, fallback, and health reporting without leaking secrets", async () => {
+    const patchBodies: Array<Record<string, unknown>> = [];
+    let currentDnsIp = "104.16.39.201";
+    let currentTtl = 60;
+    let ipBody = "104.16.39.201:443#CF-MEDIA\n172.64.154.1:443#CF-FAST\n";
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://raw.githubusercontent.com/RealRayTan/edge-routing/main/ip.txt") {
+        return new Response(ipBody, { status: 200 });
+      }
+      if (url === "https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/clash.yaml") {
+        return new Response(SAMPLE_CLASH_TEMPLATE, { status: 200 });
+      }
+      if (
+        url ===
+        `https://api.cloudflare.com/client/v4/zones/${SAMPLE_DNS_SWITCH.zone_id}/dns_records/${SAMPLE_DNS_SWITCH.record_id}`
+      ) {
+        if ((init?.method ?? "GET") === "GET") {
+          return Response.json({
+            success: true,
+            result: { content: currentDnsIp, ttl: currentTtl, proxied: false },
+          });
+        }
+        if (init?.method === "PATCH") {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          patchBodies.push(body);
+          currentDnsIp = String(body.content);
+          currentTtl = Number(body.ttl);
+          return Response.json({
+            success: true,
+            result: { content: currentDnsIp, ttl: currentTtl, proxied: false },
+          });
+        }
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    const badMode = await callWorker(`/${TEST_TOKEN}/switch?mode=invalid`);
+    expect(badMode.status).toBe(400);
+
+    const unconfigured = await callWorker(`/${TEST_TOKEN}/switch?mode=stable`);
+    expect(unconfigured.status).toBe(501);
+
+    const envWithDns = { DNS_SWITCH_JSON: JSON.stringify(SAMPLE_DNS_SWITCH) };
+
+    const fastRes = await callWorker(`/${TEST_TOKEN}/switch?mode=fast`, {}, envWithDns);
+    expect(fastRes.status).toBe(200);
+    const fastText = await fastRes.text();
+    const fastJson = JSON.parse(fastText) as Record<string, unknown>;
+    expect(fastJson.ok).toBe(true);
+    expect(fastJson.effective_mode).toBe("fast");
+    expect(fastJson.target_ip).toBe("172.64.154.1");
+    expect(fastJson.updated).toBe(true);
+    expect(patchBodies).toHaveLength(1);
+    expect(patchBodies[0]).toEqual({
+      type: "A",
+      name: SAMPLE_DNS_SWITCH.entry_domain,
+      content: "172.64.154.1",
+      ttl: 60,
+      proxied: false,
+    });
+    expect(fastText).not.toContain(SAMPLE_DNS_SWITCH.api_token);
+    expect(fastText).not.toContain(SAMPLE_DNS_SWITCH.zone_id);
+    expect(fastText).not.toContain(SAMPLE_DNS_SWITCH.entry_domain);
+
+    // Idempotent second call should not send PATCH
+    const fastAgain = await callWorker(`/${TEST_TOKEN}/switch?mode=fast`, {}, envWithDns);
+    expect(fastAgain.status).toBe(200);
+    expect((JSON.parse(await fastAgain.text()) as Record<string, unknown>).updated).toBe(false);
+    expect(patchBodies).toHaveLength(1);
+
+    // Health reflects active_mode = fast
+    const healthRes = await callWorker(`/${TEST_TOKEN}/health`, {}, envWithDns);
+    expect(healthRes.status).toBe(200);
+    const healthText = await healthRes.text();
+    const healthJson = JSON.parse(healthText) as Record<string, unknown>;
+    expect(healthJson.dns_switch_enabled).toBe(true);
+    expect(healthJson.active_dns_ip).toBe("172.64.154.1");
+    expect(healthJson.active_mode).toBe("fast");
+    expect(healthText).not.toContain(SAMPLE_DNS_SWITCH.api_token);
+    expect(healthText).not.toContain(SAMPLE_DNS_SWITCH.entry_domain);
+
+    // Single-line ip.txt falls back to stable when fast is requested
+    ipBody = "104.16.39.201:443#CF-MEDIA\n";
+    const fallbackRes = await callWorker(`/${TEST_TOKEN}/switch?mode=fast`, {}, envWithDns);
+    expect(fallbackRes.status).toBe(200);
+    const fbJson = JSON.parse(await fallbackRes.text()) as Record<string, unknown>;
+    expect(fbJson.effective_mode).toBe("stable");
+    expect(fbJson.fell_back_to_stable).toBe(true);
+    expect(fbJson.target_ip).toBe("104.16.39.201");
+    expect(patchBodies).toHaveLength(2);
+  });
+
+  it("executes scheduled cron triggers for fast and stable modes", async () => {
+    let currentDnsIp = "104.16.39.201";
+    const patchIps: string[] = [];
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === "https://raw.githubusercontent.com/RealRayTan/edge-routing/main/ip.txt") {
+        return new Response("104.16.39.201:443#CF-MEDIA\n172.64.154.1:443#CF-FAST\n", { status: 200 });
+      }
+      if (
+        url ===
+        `https://api.cloudflare.com/client/v4/zones/${SAMPLE_DNS_SWITCH.zone_id}/dns_records/${SAMPLE_DNS_SWITCH.record_id}`
+      ) {
+        if ((init?.method ?? "GET") === "GET") {
+          return Response.json({
+            success: true,
+            result: { content: currentDnsIp, ttl: 60, proxied: false },
+          });
+        }
+        if (init?.method === "PATCH") {
+          const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+          currentDnsIp = String(body.content);
+          patchIps.push(currentDnsIp);
+          return Response.json({
+            success: true,
+            result: { content: currentDnsIp, ttl: 60, proxied: false },
+          });
+        }
+      }
+      throw new Error(`Unexpected fetch URL: ${url}`);
+    });
+
+    const envWithDns = buildTestEnv({ DNS_SWITCH_JSON: JSON.stringify(SAMPLE_DNS_SWITCH) });
+
+    for (const cron of ["0 22 * * *", "30 10 * * 1-5", "0 22 * * *", "30 5 * * 6,0"]) {
+      const ctx = createExecutionContext();
+      const ctrl = createScheduledController({ cron });
+      await worker.scheduled(ctrl, envWithDns, ctx);
+      await waitOnExecutionContext(ctx);
+    }
+
+    expect(patchIps).toEqual([
+      "172.64.154.1",
+      "104.16.39.201",
+      "172.64.154.1",
+      "104.16.39.201",
+    ]);
   });
 });

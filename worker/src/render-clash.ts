@@ -5,10 +5,8 @@ function yamlQuote(value: string): string {
   return JSON.stringify(value);
 }
 
-function renderAiProxy(ai: AiNodeConfig, useFallback: boolean): string {
-  const effectiveDialer =
-    useFallback && ai.dialer_proxy === "CF-MEDIA" ? "CF-FALLBACK" : ai.dialer_proxy;
-  const dialerLine = effectiveDialer ? `\n    dialer-proxy: ${effectiveDialer}` : "";
+function renderAiProxy(ai: AiNodeConfig): string {
+  const dialerLine = ai.dialer_proxy ? `\n    dialer-proxy: ${ai.dialer_proxy}` : "";
 
   if (ai.type === "ss") {
     const port = ai.port ?? 8443;
@@ -50,6 +48,7 @@ export function renderClashConfig(params: {
   entrances?: EntranceNode[];
   ip?: string;
   port?: number;
+  entryDomain?: string;
   nodeProfile: NodeProfile;
   aiNodes: AiNodeConfig[];
   clashTemplate: string;
@@ -59,7 +58,10 @@ export function renderClashConfig(params: {
     params.entrances && params.entrances.length > 0
       ? params.entrances
       : [{ ip: params.ip ?? "", port: params.port ?? 443, name: "CF-MEDIA" }];
-  const useFallback = entrances.length > 1;
+  const entryDomain = params.entryDomain?.trim();
+  const effectiveEntrances: EntranceNode[] = entryDomain
+    ? [{ ip: entryDomain, port: entrances[0].port, name: entrances[0].name }]
+    : entrances;
 
   const idx = clashTemplate.indexOf("rule-providers:");
   if (idx === -1) {
@@ -75,7 +77,7 @@ export function renderClashConfig(params: {
   const sni = nodeProfile.tls?.server_name || host;
   const uuid = nodeProfile.uuid;
 
-  const cfProxyYaml = entrances
+  const cfProxyYaml = effectiveEntrances
     .map(
       (entry) => `  - name: ${yamlQuote(entry.name)}
     type: vless
@@ -104,24 +106,12 @@ export function renderClashConfig(params: {
   ];
   const discordGroupLines = discordGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const entranceQuotedNames = entrances.map((entry) => yamlQuote(entry.name));
-  const fallbackGroupBlock = useFallback
-    ? `  - name: CF-FALLBACK
-    type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: 300
-    lazy: true
-    proxies:
-${entranceQuotedNames.map((item) => `      - ${item}`).join("\n")}
-`
-    : "";
-
-  const mediaGroupProxies = useFallback
-    ? [yamlQuote("CF-FALLBACK"), ...entranceQuotedNames, "DIRECT"]
-    : [entranceQuotedNames[0], "DIRECT"];
+  const entranceQuotedNames = effectiveEntrances.map((entry) => yamlQuote(entry.name));
+  const mediaGroupProxies = [...entranceQuotedNames, "DIRECT"];
   const mediaGroupLines = mediaGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const aiProxyYaml = aiNodes.map((ai) => renderAiProxy(ai, useFallback)).join("");
+  const aiProxyYaml = aiNodes.map((ai) => renderAiProxy(ai)).join("");
+  const extraFakeIpLine = entryDomain ? `\n    - ${yamlQuote(entryDomain)}` : "";
 
   const proxyEntry = `# Murge / Mihomo / FlClash 统一订阅配置 (由 CF Worker 动态生成)
 port: 7890
@@ -185,7 +175,7 @@ dns:
     - "steampipe.steamcontent.tnkjmec.com"
     - "dns.alidns.com"
     - "doh.pub"
-    - "dot.pub"
+    - "dot.pub"${extraFakeIpLine}
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -204,7 +194,7 @@ proxies:
 ${cfProxyYaml}
 ${aiProxyYaml}
 proxy-groups:
-${fallbackGroupBlock}  - name: 日常流媒体
+  - name: 日常流媒体
     type: select
     proxies:
 ${mediaGroupLines}

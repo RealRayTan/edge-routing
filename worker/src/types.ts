@@ -42,9 +42,17 @@ export interface VlessAiNode {
 
 export type AiNodeConfig = SsAiNode | VlessAiNode;
 
+export interface DnsSwitchConfig {
+  entry_domain: string;
+  zone_id: string;
+  record_id: string;
+  api_token: string;
+}
+
 export interface ParsedSecrets {
   nodeProfile: NodeProfile;
   aiNodes: AiNodeConfig[];
+  dnsSwitch?: DnsSwitchConfig;
 }
 
 export class ConfigError extends Error {
@@ -130,12 +138,25 @@ function parseAiNodeItem(raw: unknown, index: number): AiNodeConfig {
   throw new ConfigError(`Unsupported AI proxy type at index ${index}`);
 }
 
+function parseDnsSwitchConfig(raw: unknown): DnsSwitchConfig {
+  if (!isPlainObject(raw)) {
+    throw new ConfigError("DNS_SWITCH_JSON must be a JSON object");
+  }
+  return {
+    entry_domain: requireNonEmptyString(raw, "entry_domain", "DNS_SWITCH_JSON").trim(),
+    zone_id: requireNonEmptyString(raw, "zone_id", "DNS_SWITCH_JSON").trim(),
+    record_id: requireNonEmptyString(raw, "record_id", "DNS_SWITCH_JSON").trim(),
+    api_token: requireNonEmptyString(raw, "api_token", "DNS_SWITCH_JSON").trim(),
+  };
+}
+
 /**
  * Parse and validate Worker secret JSON payloads without echoing any secret values in errors.
  */
 export function parseSecrets(env: {
   NODE_PROFILE_JSON?: string;
   AI_NODES_JSON?: string;
+  DNS_SWITCH_JSON?: string;
 }): ParsedSecrets {
   if (!env.NODE_PROFILE_JSON || env.NODE_PROFILE_JSON.trim().length === 0) {
     throw new ConfigError("Missing NODE_PROFILE_JSON secret");
@@ -167,5 +188,16 @@ export function parseSecrets(env: {
     aiNodes = items.map((item, idx) => parseAiNodeItem(item, idx));
   }
 
-  return { nodeProfile, aiNodes };
+  let dnsSwitch: DnsSwitchConfig | undefined;
+  if (env.DNS_SWITCH_JSON && env.DNS_SWITCH_JSON.trim().length > 0) {
+    let rawDns: unknown;
+    try {
+      rawDns = JSON.parse(env.DNS_SWITCH_JSON);
+    } catch {
+      throw new ConfigError("Invalid DNS_SWITCH_JSON format");
+    }
+    dnsSwitch = parseDnsSwitchConfig(rawDns);
+  }
+
+  return { nodeProfile, aiNodes, dnsSwitch };
 }

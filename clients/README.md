@@ -40,6 +40,7 @@ cd .. && python3 scripts/sync_worker_secrets.py
 - **Murge / Mihomo 完整配置订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/clash`
 - **Shadowrocket 节点订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket`（默认下发全部节点；若在小火箭中保留了本地已绑定「代理通过 -> `CF-MEDIA`」的链式 `GCP-AI-SS` 节点，建议使用 `?nodes=cf` 并**留空订阅备注**，避免覆盖节点名称 `CF-MEDIA` 与本地链式绑定）
 - **自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（返回脱敏的入口 IP 与规则行数）
+- **可选灰云 DNS 自动切换**：在 `.work/dns-switch.json` 配置 `entry_domain`、Zone/Record ID 与单 Zone `DNS:Edit` Token 后，`/clash`、`/shadowrocket` 与 `generate_local_config.py` 会自动输出单入口动态域名；Worker Cron 按时段在 `#CF-FAST` 与 `#CF-MEDIA` 间切换（60s TTL），也可随时访问 `/<SUB_TOKEN>/switch?mode=fast|stable` 立即切换。
 
 ### Clash Verge Rev / Murge (扩展配置 Merge 模式)
 在「扩展配置 (Merge) / 覆写」中添加以下规则订阅，并与主订阅合并激活。若直连 GitHub 出现拦截，优先使用免翻 CDN 镜像：

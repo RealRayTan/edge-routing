@@ -58,11 +58,33 @@ def build_secrets_payload(root: Path, rotate_token: bool = False) -> Dict[str, s
 
     token = load_or_create_token(work_dir / "worker-token.txt", rotate=rotate_token)
 
-    return {
+    payload: Dict[str, str] = {
         "SUB_TOKEN": token,
         "NODE_PROFILE_JSON": json.dumps(profile_obj, ensure_ascii=False, separators=(",", ":")),
         "AI_NODES_JSON": ai_json,
     }
+
+    dns_file = work_dir / "dns-switch.json"
+    if dns_file.exists():
+        dns_obj = json.loads(dns_file.read_text(encoding="utf-8"))
+        if not isinstance(dns_obj, dict):
+            raise RuntimeError("Invalid .work/dns-switch.json: expected JSON object")
+        required_fields = ("entry_domain", "zone_id", "record_id", "api_token")
+        cleaned = {}
+        for field in required_fields:
+            val = dns_obj.get(field)
+            if not isinstance(val, str) or not val.strip():
+                raise RuntimeError(f"Invalid .work/dns-switch.json: missing {field}")
+            cleaned[field] = val.strip()
+
+        if cleaned["api_token"].startswith("REPLACE_"):
+            print("Skipped DNS_SWITCH_JSON: .work/dns-switch.json still has placeholder api_token.")
+        else:
+            payload["DNS_SWITCH_JSON"] = json.dumps(
+                cleaned, ensure_ascii=False, separators=(",", ":")
+            )
+
+    return payload
 
 
 def sync_secrets(
@@ -82,6 +104,8 @@ def sync_secrets(
     print(f"  - Murge / Clash : https://{worker_url_host}/{masked}/clash")
     print(f"  - Shadowrocket  : https://{worker_url_host}/{masked}/shadowrocket")
     print(f"  - Health Check  : https://{worker_url_host}/{masked}/health")
+    print(f"  - Switch Stable : https://{worker_url_host}/{masked}/switch?mode=stable")
+    print(f"  - Switch Fast   : https://{worker_url_host}/{masked}/switch?mode=fast")
     print("Full token is stored locally in .work/worker-token.txt (never committed).")
 
     if dry_run:

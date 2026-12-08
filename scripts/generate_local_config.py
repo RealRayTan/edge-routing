@@ -62,13 +62,11 @@ def parse_entrance_ips(ip_txt: str):
     return entrances
 
 
-def render_ai_proxy(ai, use_fallback=False):
+def render_ai_proxy(ai):
     """Render an optional private AI-专线 proxy entry for Mihomo / FlClash."""
     ai_type = ai.get('type', 'vless')
     ai_name = ai.get('name', 'GCP-AI')
     dialer = ai.get('dialer_proxy')
-    if use_fallback and dialer == 'CF-MEDIA':
-        dialer = 'CF-FALLBACK'
     dialer_line = f"\n    dialer-proxy: {dialer}" if dialer else ""
 
     if ai_type == 'ss':
@@ -101,18 +99,37 @@ def render_ai_proxy(ai, use_fallback=False):
     raise ValueError(f"Unsupported AI proxy type: {ai_type}")
 
 
+def load_entry_domain(work_dir: Path) -> str:
+    """Load optional dynamic entry_domain from .work/dns-switch.json if configured."""
+    dns_file = work_dir / 'dns-switch.json'
+    if not dns_file.exists():
+        return ''
+    data = json.loads(dns_file.read_text())
+    if not isinstance(data, dict):
+        return ''
+    domain = data.get('entry_domain', '')
+    return domain.strip() if isinstance(domain, str) else ''
+
+
 def generate():
     ip_file = ROOT / 'ip.txt'
     if not ip_file.exists():
         raise RuntimeError("Missing ip.txt")
     entrances = parse_entrance_ips(ip_file.read_text())
-    use_fallback = len(entrances) > 1
-    ip = entrances[0]['ip']
 
-    profile_file = ROOT / '.work' / 'node-profile.json'
+    work_dir = ROOT / '.work'
+    profile_file = work_dir / 'node-profile.json'
     if not profile_file.exists():
         raise RuntimeError("Missing .work/node-profile.json")
     profile = json.loads(profile_file.read_text())
+
+    entry_domain = load_entry_domain(work_dir)
+    effective_entrances = (
+        [{'ip': entry_domain, 'port': entrances[0]['port'], 'name': entrances[0]['name']}]
+        if entry_domain
+        else entrances
+    )
+    entrance_label = entry_domain or entrances[0]['ip']
 
     clash_template = (ROOT / 'clients' / 'clash.yaml').read_text()
 
@@ -137,18 +154,18 @@ def generate():
       path: {json.dumps(ws_path)}
       headers:
         Host: {json.dumps(host)}"""
-        for entry in entrances
+        for entry in effective_entrances
     )
 
     ai_proxy_blocks = []
     ai_group_proxies = ['"日常流媒体"', "DIRECT"]
-    ai_file = ROOT / '.work' / 'ai-node.json'
+    ai_file = work_dir / 'ai-node.json'
     if ai_file.exists():
         raw_ai = json.loads(ai_file.read_text())
         ai_items = raw_ai if isinstance(raw_ai, list) else [raw_ai]
         for ai in reversed(ai_items):
             ai_group_proxies.insert(0, f'"{ai.get("name", "GCP-AI")}"')
-        ai_proxy_blocks = [render_ai_proxy(ai, use_fallback=use_fallback) for ai in ai_items]
+        ai_proxy_blocks = [render_ai_proxy(ai) for ai in ai_items]
 
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
@@ -157,22 +174,10 @@ def generate():
     ]
     discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
 
-    entrance_quoted_names = [json.dumps(entry['name']) for entry in entrances]
-    fallback_group_block = ""
-    if use_fallback:
-        fallback_entries = "\n".join(f"      - {item}" for item in entrance_quoted_names)
-        fallback_group_block = f"""  - name: CF-FALLBACK
-    type: fallback
-    url: https://www.gstatic.com/generate_204
-    interval: 300
-    lazy: true
-    proxies:
-{fallback_entries}
-"""
-        media_group_proxies = ['"CF-FALLBACK"'] + entrance_quoted_names + ["DIRECT"]
-    else:
-        media_group_proxies = [entrance_quoted_names[0], "DIRECT"]
+    entrance_quoted_names = [json.dumps(entry['name']) for entry in effective_entrances]
+    media_group_proxies = entrance_quoted_names + ["DIRECT"]
     media_group_lines = "\n".join(f"      - {item}" for item in media_group_proxies)
+    extra_fake_ip_line = f"\n    - {json.dumps(entry_domain)}" if entry_domain else ""
 
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)
 port: 7890
@@ -236,7 +241,7 @@ dns:
     - "steampipe.steamcontent.tnkjmec.com"
     - "dns.alidns.com"
     - "doh.pub"
-    - "dot.pub"
+    - "dot.pub"{extra_fake_ip_line}
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -255,7 +260,7 @@ proxies:
 {cf_proxy_yaml}
 {ai_proxy_yaml}
 proxy-groups:
-{fallback_group_block}  - name: 日常流媒体
+  - name: 日常流媒体
     type: select
     proxies:
 {media_group_lines}
@@ -278,7 +283,8 @@ proxy-groups:
 
     out_file = ROOT / 'clients' / 'flclash.local.yaml'
     out_file.write_text(full_config)
-    print(f"Generated {out_file} successfully with entrance {ip}")
+    target_desc = "dynamic entry domain" if entry_domain else f"entrance {entrance_label}"
+    print(f"Generated {out_file} successfully with {target_desc}")
 
 
 if __name__ == '__main__':

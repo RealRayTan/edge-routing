@@ -1,4 +1,11 @@
 import { verifyToken } from "./auth.js";
+import {
+  CRON_MODE_MAP,
+  getCurrentDnsRecord,
+  resolveTargetEntrance,
+  SwitchMode,
+  switchDnsRecord,
+} from "./dns-switch.js";
 import { fetchClashTemplate, fetchIpTxt, parseEntranceIps } from "./github.js";
 import { renderClashConfig } from "./render-clash.js";
 import { renderShadowrocketSubscription } from "./render-shadowrocket.js";
@@ -21,7 +28,7 @@ async function handleClash(
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { nodeProfile, aiNodes } = parseSecrets(env);
+  const { nodeProfile, aiNodes, dnsSwitch } = parseSecrets(env);
   const [ipTxt, clashTemplate] = await Promise.all([
     fetchIpTxt(repo, branch),
     fetchClashTemplate(repo, branch),
@@ -29,6 +36,7 @@ async function handleClash(
   const entrances = parseEntranceIps(ipTxt);
   const yaml = renderClashConfig({
     entrances,
+    entryDomain: dnsSwitch?.entry_domain,
     nodeProfile,
     aiNodes,
     clashTemplate,
@@ -51,12 +59,13 @@ async function handleShadowrocket(
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { nodeProfile, aiNodes } = parseSecrets(env);
+  const { nodeProfile, aiNodes, dnsSwitch } = parseSecrets(env);
   const mode = url.searchParams.get("nodes") === "cf" ? "cf" : "all";
   const ipTxt = await fetchIpTxt(repo, branch);
   const entrances = parseEntranceIps(ipTxt);
   const body = renderShadowrocketSubscription({
     entrances,
+    entryDomain: dnsSwitch?.entry_domain,
     nodeProfile,
     aiNodes,
     mode,
@@ -71,12 +80,79 @@ async function handleShadowrocket(
   });
 }
 
+async function executeSwitch(
+  requestedMode: SwitchMode,
+  repo: string,
+  branch: string,
+  env: Env,
+): Promise<{
+  requested_mode: SwitchMode;
+  effective_mode: SwitchMode;
+  fell_back_to_stable: boolean;
+  target_ip: string;
+  previous_ip: string;
+  updated: boolean;
+} | null> {
+  const { dnsSwitch } = parseSecrets(env);
+  if (!dnsSwitch) {
+    return null;
+  }
+
+  const ipTxt = await fetchIpTxt(repo, branch);
+  const entrances = parseEntranceIps(ipTxt);
+  const resolved = resolveTargetEntrance(entrances, requestedMode);
+  const result = await switchDnsRecord(dnsSwitch, resolved.entrance.ip);
+
+  return {
+    requested_mode: requestedMode,
+    effective_mode: resolved.effectiveMode,
+    fell_back_to_stable: resolved.fellBackToStable,
+    target_ip: result.targetIp,
+    previous_ip: result.previousIp,
+    updated: result.updated,
+  };
+}
+
+async function handleSwitch(
+  url: URL,
+  repo: string,
+  branch: string,
+  env: Env,
+): Promise<Response> {
+  const rawMode = url.searchParams.get("mode");
+  if (rawMode !== "fast" && rawMode !== "stable") {
+    return Response.json(
+      { error: "Invalid mode; expected 'fast' or 'stable'" },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const outcome = await executeSwitch(rawMode, repo, branch, env);
+  if (!outcome) {
+    return Response.json(
+      { error: "DNS switching is not configured" },
+      { status: 501, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  return Response.json(
+    {
+      ok: true,
+      ...outcome,
+    },
+    {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    },
+  );
+}
+
 async function handleHealth(
   repo: string,
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { aiNodes } = parseSecrets(env);
+  const { aiNodes, dnsSwitch } = parseSecrets(env);
   const upstreamStart = Date.now();
   const [ipTxt, clashTemplate] = await Promise.all([
     fetchIpTxt(repo, branch),
@@ -95,6 +171,29 @@ async function handleHealth(
           .split(/\r?\n/)
           .filter((line) => line.trim().startsWith("- ")).length;
 
+  let activeDnsIp: string | undefined;
+  let activeMode: "stable" | "fast" | "custom" | undefined;
+  let dnsStatus: "ok" | "error" | undefined;
+
+  if (dnsSwitch) {
+    try {
+      const record = await getCurrentDnsRecord(dnsSwitch);
+      activeDnsIp = record.ip;
+      dnsStatus = "ok";
+      const fastCandidate =
+        entrances.find((entry) => entry.name.toUpperCase() === "CF-FAST") ?? entrances[1];
+      if (record.ip === primary.ip) {
+        activeMode = "stable";
+      } else if (fastCandidate && record.ip === fastCandidate.ip) {
+        activeMode = "fast";
+      } else {
+        activeMode = "custom";
+      }
+    } catch {
+      dnsStatus = "error";
+    }
+  }
+
   return Response.json(
     {
       ok: true,
@@ -107,6 +206,10 @@ async function handleHealth(
       ai_node_count: aiNodes.length,
       ai_node_names: aiNodes.map((ai) => ai.name),
       clash_rule_lines: clashRuleLines,
+      dns_switch_enabled: Boolean(dnsSwitch),
+      ...(dnsStatus ? { dns_status: dnsStatus } : {}),
+      ...(activeDnsIp ? { active_dns_ip: activeDnsIp } : {}),
+      ...(activeMode ? { active_mode: activeMode } : {}),
       upstream_ms: upstreamMs,
     },
     {
@@ -180,6 +283,9 @@ export default {
         case "health":
           response = await handleHealth(repo, branch, env);
           break;
+        case "switch":
+          response = await handleSwitch(url, repo, branch, env);
+          break;
         case "singbox":
           response = Response.json(
             { error: "sing-box endpoint reserved for future use" },
@@ -247,6 +353,58 @@ export default {
         { error: "Internal server error" },
         { status: 500, headers: { "Cache-Control": "no-store" } },
       );
+    }
+  },
+
+  async scheduled(
+    controller: ScheduledController,
+    env: Env,
+    _ctx: ExecutionContext,
+  ): Promise<void> {
+    const startMs = Date.now();
+    const targetMode = CRON_MODE_MAP[controller.cron];
+    if (!targetMode) {
+      logEvent("info", {
+        event: "cron_skipped",
+        reason: "unknown_cron",
+        cron: controller.cron,
+        duration_ms: Date.now() - startMs,
+      });
+      return;
+    }
+
+    try {
+      const repo = env.GITHUB_REPO || "RealRayTan/edge-routing";
+      const branch = env.GITHUB_BRANCH || "main";
+      const outcome = await executeSwitch(targetMode, repo, branch, env);
+      if (!outcome) {
+        logEvent("info", {
+          event: "cron_skipped",
+          reason: "dns_switch_not_configured",
+          cron: controller.cron,
+          duration_ms: Date.now() - startMs,
+        });
+        return;
+      }
+
+      logEvent("info", {
+        event: "cron_switch_ok",
+        cron: controller.cron,
+        requested_mode: outcome.requested_mode,
+        effective_mode: outcome.effective_mode,
+        fell_back_to_stable: outcome.fell_back_to_stable,
+        target_ip: outcome.target_ip,
+        updated: outcome.updated,
+        duration_ms: Date.now() - startMs,
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      logEvent("error", {
+        event: "cron_switch_error",
+        cron: controller.cron,
+        error: message,
+        duration_ms: Date.now() - startMs,
+      });
     }
   },
 } satisfies ExportedHandler<Env>;

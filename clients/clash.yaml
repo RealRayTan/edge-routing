@@ -203,7 +203,7 @@ rules:
   # 局域网与国内直连
   - RULE-SET,direct,DIRECT
   - RULE-SET,lancidr,DIRECT,no-resolve
-  - RULE-SET,cncidr,DIRECT
+  - RULE-SET,cncidr,DIRECT,no-resolve
 
   # Telegram
   - RULE-SET,telegramcidr,日常流媒体

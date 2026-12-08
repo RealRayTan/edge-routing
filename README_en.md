@@ -59,6 +59,7 @@ To update all devices over HTTPS right after pushing rule or `ip.txt` changes to
        ```
      - Keep using the public `shadowrocket.conf` `update-url` below for routing rules.
    - **Sanitized health check**: `https://<your-sub-domain>/<SUB_TOKEN>/health` (reports entrance IP, node names, and rule count without exposing any secrets).
+   - **Optional Worker Cron Gray-Cloud DNS Switching**: Configure `.work/dns-switch.json` with a gray-cloud (`proxied: false`, `TTL = 60`) entrance subdomain and a single-zone `DNS:Edit` token, then sync Secrets. Clients point to that single domain with zero manual switching: Cron switches to `#CF-FAST` at 06:00 BJT and back to `#CF-MEDIA` at 18:30 BJT (weekdays) / 13:30 BJT (weekends), or on demand via `https://<your-sub-domain>/<SUB_TOKEN>/switch?mode=fast|stable`.
 
 ### 2. Desktop Clients (Murge / Clash Verge Rev / FlClash Fallback)
 - **Murge / Clash Verge Rev (Merge / Override Mode)**: Add the CDN link in **Script / Merge / Override Extensions**:
