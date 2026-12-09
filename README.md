@@ -2,7 +2,7 @@
 
 兼顾通用流媒体与下载的免费千兆极速，以及对风控敏感的 AI 业务高可用性。全平台（iOS、Windows、macOS、LG 电视）统一配置。
 
-[简体中文](README.md) | [English](README_en.md)
+[简体中文](README.md) | [English](README_en.md) | [优化实验记录](docs/optimization-log.md)
 
 ```mermaid
 flowchart LR

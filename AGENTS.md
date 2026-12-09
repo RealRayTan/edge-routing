@@ -2,6 +2,8 @@
 
 本文件记录本仓库在多次调优与故障复盘后沉淀的硬性边界，**任何对分流规则、入口 IP、订阅 Worker 或本地生成器的改动都必须先遵守以下约束，严禁重复踩坑**。
 
+> 历史调优流水、各阶段实测数据表与后续升级选型记录已解耦至 [docs/optimization-log.md](docs/optimization-log.md)（按时间倒序追加），本文件仅保留精简常驻铁律。
+
 ---
 
 ## 1. 项目定位与现状约束
@@ -16,8 +18,7 @@
 
 ## 2. 入口 IP 筛选铁律（丢包率 ≫ 账面延迟）
 
-- **0% 丢包优先于低 ping**：本架构主干使用 VLESS-WS (TCP)，遇到 20%+ 丢包会触发严重 TCP 重传与拥塞窗口塌缩。实测 **0% 丢包的美西节点（如 `104.16.39.201`，物理 RTT ~200 ms、Shadowrocket Connect ~410 ms）远比晚高峰 20%–37.5% 丢包的香港（HKG）节点稳定**。
-- **禁止仅因“延迟高”或“追求香港节点”替换稳定入口**：只要当前入口持续 0% 丢包、能稳定跑完连接，严禁轻易更换 IP。
+- **0% 丢包与端到端 TTFB 优先于账面低 ping**：本架构主干使用 VLESS-WS (TCP)，遇到 20%+ 丢包会触发严重 TCP 重传与拥塞窗口塌缩。且 2026-12-09 白天实测证实：即便香港（HKG）入口 0% 丢包、ping 仅 123–150 ms，经 EdgeTunnel 访问 YouTube / X / Discord 的端到端 TTFB 仍比紧邻北美源站的美西 `104.16.39.201`（LAX）慢 0.5–2 秒。**禁止仅因 ICMP ping 更低而替换为 HKG 入口**，必须以物理网卡端到端目标站 TTFB 实测为准。
 - **禁止恢复海外自动测速**：不要在 GitHub Actions 或 Cloudflare Worker 中重新引入自动化 CF IP 测速筛选：
   - 海外机房视角无法观测国内运营商晚高峰跨境丢包；
   - Cloudflare Worker 不支持对指定 CF IP 发起自定义解析回连（会触发 `1101` 错误）。
@@ -33,8 +34,9 @@
 - **禁止保留不存在的节点槽位**：当前不存在 `GCP-AI`（VLESS-Reality）节点，不要在 `clients/shadowrocket.conf` 等配置中残留无效节点名。
 - **Shadowrocket 策略组命名禁忌**：策略组名称避免使用 `/` 等特殊字符（例如 `Twitter/X` 易触发解析或匹配异常），优先使用简洁中文或纯字母名称。
 - **避免过度嵌套与误压链式节点**：
-  - 稳定单入口下不要强行套 `CF-FALLBACK` 多层嵌套，避免排障路径复杂化与意外切换；
+  - 彻底移除自动 `CF-FALLBACK` 多层嵌套，避免排障路径复杂化与意外切换；配置了 `.work/dns-switch.json` 的 `entry_domain` 时统一渲染单个 `CF-MEDIA` 动态入口节点。
   - 不要把 X/Twitter 这类高并发、多图床请求默认压到套在 `CF-MEDIA` 上的链式 `GCP-AI-SS`（TCP-over-TCP 叠丢包更易超时，且消耗 GCP 出站额度）。
+- **保留 `cncidr` 的 `no-resolve`**：`clients/clash.yaml` 中的 `RULE-SET,cncidr,DIRECT,no-resolve` 禁止去掉 `,no-resolve`，避免未命中域名规则的冷门海外域名触发额外本地 DNS 解析。
 - **保留 `ws_path` 透传**：`scripts/generate_local_config.py` 与 `worker/` 必须原样透传 `node-profile.json` 中的 `transport.path`（如 `/proxyip=...`），禁止硬编码覆盖为 `/`（否则 Discord 等 Cloudflare 托管站点易直接超时）。
 - **保留精准 QUIC 阻断**：`clients/clash.yaml` 仅针对 YouTube（`googlevideo.com`、`youtube.com`）与 X/Twitter（`x.com`、`twitter.com`、`twimg.com`）阻断 UDP 443，强制走 HTTP/2 TCP，避免误伤 Discord 等应用；Shadowrocket 保留 `block-quic = all-proxy` 与 `ipv6 = false`。
 
@@ -59,7 +61,8 @@
 
 ## 6. 安全脱敏与发布检查清单
 
-- **严格脱敏（公开仓库）**：严禁将 `.work/` 内的任何私密域名、个人 VPS IP、`PROXYIP` 地址、UUID、密码、账号 ID、邮箱或 `SUB_TOKEN` 写入仓库文件、测试快照、提交日志或终端回显；严禁提交 `.work/`、`clients/*.local.yaml`、`clients/*.png`、`worker/.dev.vars`。
+- **严格脱敏（公开仓库）**：严禁将 `.work/`（含 `.work/dns-switch.json` 的 `entry_domain`、`zone_id`、`record_id`、`api_token`）内的任何私密域名、个人 VPS IP、`PROXYIP` 地址、UUID、密码、账号 ID、邮箱或 `SUB_TOKEN` 写入仓库文件、测试快照、提交日志或终端回显；严禁提交 `.work/`、`clients/*.local.yaml`、`clients/*.png`、`worker/.dev.vars`。
+- **Cloudflare Cron 语法约束**：Worker `wrangler.jsonc` 与 `worker/src/dns-switch.ts` 中周几表达式须使用 `MON-FRI` / `SAT,SUN`（Cloudflare Cron 不支持 `6,0`）。
 - **改动必跑验证**：
   ```bash
   python3 scripts/generate_local_config.py
