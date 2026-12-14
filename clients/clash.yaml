@@ -94,6 +94,8 @@ rules:
   # 基础应用与局域网直连
   - RULE-SET,applications,DIRECT
   - RULE-SET,private,DIRECT
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
 
   # Steam 下载服务器探测、连接管理器与静态资源直连（跑满千兆带宽）
   - DOMAIN,client-download.steampowered.com,DIRECT
@@ -195,6 +197,14 @@ rules:
   - DOMAIN-SUFFIX,discord-activities.com,Discord
   - DOMAIN-SUFFIX,discordactivities.com,Discord
   - DOMAIN,discord-attachments-uploads-prd.storage.googleapis.com,Discord
+
+  # MediaStack 影音索引与元数据（仅 KB 级 API/索引查询，走 AI-专线避开 CF-MEDIA 公共 PROXYIP 撞 Cloudflare 证书错；
+  # 大文件 BT 下载由 qBittorrent 走物理网卡直连，不消耗 GCP 流量）
+  - PROCESS-NAME,Prowlarr.Console.exe,AI-专线
+  - PROCESS-NAME,Radarr.Console.exe,AI-专线
+  - PROCESS-NAME,Sonarr.Console.exe,AI-专线
+  - DOMAIN-SUFFIX,prowlarr.com,AI-专线
+  - DOMAIN-SUFFIX,servarr.com,AI-专线
 
   # 海外服务
   - RULE-SET,google,日常流媒体
