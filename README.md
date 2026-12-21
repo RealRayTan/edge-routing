@@ -104,7 +104,7 @@ flowchart LR
 ## 验证与测试
 
 ```bash
-# 运行 Python 单元测试（27 项单元测试全部通过）
+# 运行 Python 单元测试（29 项单元测试全部通过）
 python3 -m unittest discover -s tests -v
 
 # 运行 Cloudflare Worker 类型检查、单元测试与构建自检（14 项 Vitest 单测全部通过）

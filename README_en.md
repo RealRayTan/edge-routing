@@ -100,7 +100,7 @@ Line 1 of `ip.txt` remains `104.16.39.201:443#CF-MEDIA` for drop-in Alcyone comp
 ## Verification & Testing
 
 ```bash
-# Python unit tests (27 tests passing)
+# Python unit tests (29 tests passing)
 python3 -m unittest discover -s tests -v
 
 # Cloudflare Worker typegen, typecheck, unit tests, and dry-run (14 Vitest tests passing)
