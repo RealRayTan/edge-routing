@@ -602,6 +602,15 @@ describe("edge-routing subscription worker", () => {
     expect(srLines[3]).not.toContain("h2=1");
     expect(srLines[4]).toMatch(/^wg:\/\/84\.75\.178\.7:20229\?.*ip=2a11:6c7:f49:e5::2.*dns=2602:fc59:b0:9e::64,2001:67c:2960::64.*#ROUTE64-AI$/);
 
+    const srCfOnlyRes = await callWorker(`/${TEST_TOKEN}/shadowrocket?nodes=cf`, {}, envWithUpgrade);
+    expect(srCfOnlyRes.status).toBe(200);
+    const srCfOnlyLines = decodeBase64Utf8(await srCfOnlyRes.text()).split("\n");
+    expect(srCfOnlyLines).toHaveLength(4);
+    expect(srCfOnlyLines[0]).toContain("#CF-MEDIA");
+    expect(srCfOnlyLines[1]).toContain("#WARP-AWG");
+    expect(srCfOnlyLines[2]).toContain("#WARP-MASQUE-H2");
+    expect(srCfOnlyLines[3]).toContain("#WARP-MASQUE-H3");
+
     const healthRes = await callWorker(`/${TEST_TOKEN}/health`, {}, envWithUpgrade);
     expect(healthRes.status).toBe(200);
     const healthText = await healthRes.text();

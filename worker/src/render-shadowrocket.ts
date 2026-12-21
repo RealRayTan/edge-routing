@@ -177,10 +177,11 @@ export function renderShadowrocketSubscription(params: {
     );
   });
 
+  for (const media of mediaNodes) {
+    uris.push(renderExtraUri(media));
+  }
+
   if (mode === "all") {
-    for (const media of mediaNodes) {
-      uris.push(renderExtraUri(media));
-    }
     for (const ai of aiNodes) {
       uris.push(renderExtraUri(ai));
     }
