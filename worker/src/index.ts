@@ -28,7 +28,7 @@ async function handleClash(
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { nodeProfile, aiNodes, dnsSwitch } = parseSecrets(env);
+  const { nodeProfile, aiNodes, mediaNodes, dnsSwitch } = parseSecrets(env);
   const [ipTxt, clashTemplate] = await Promise.all([
     fetchIpTxt(repo, branch),
     fetchClashTemplate(repo, branch),
@@ -39,6 +39,7 @@ async function handleClash(
     entryDomain: dnsSwitch?.entry_domain,
     nodeProfile,
     aiNodes,
+    mediaNodes,
     clashTemplate,
   });
 
@@ -59,7 +60,7 @@ async function handleShadowrocket(
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { nodeProfile, aiNodes, dnsSwitch } = parseSecrets(env);
+  const { nodeProfile, aiNodes, mediaNodes, dnsSwitch } = parseSecrets(env);
   const mode = url.searchParams.get("nodes") === "cf" ? "cf" : "all";
   const ipTxt = await fetchIpTxt(repo, branch);
   const entrances = parseEntranceIps(ipTxt);
@@ -68,6 +69,7 @@ async function handleShadowrocket(
     entryDomain: dnsSwitch?.entry_domain,
     nodeProfile,
     aiNodes,
+    mediaNodes,
     mode,
   });
 
@@ -152,7 +154,7 @@ async function handleHealth(
   branch: string,
   env: Env,
 ): Promise<Response> {
-  const { aiNodes, dnsSwitch } = parseSecrets(env);
+  const { aiNodes, mediaNodes, dnsSwitch } = parseSecrets(env);
   const upstreamStart = Date.now();
   const [ipTxt, clashTemplate] = await Promise.all([
     fetchIpTxt(repo, branch),
@@ -203,6 +205,8 @@ async function handleHealth(
       port: primary.port,
       ips: entrances.map((entry) => entry.ip),
       entrance_count: entrances.length,
+      media_node_count: mediaNodes.length,
+      media_node_names: mediaNodes.map((node) => node.name),
       ai_node_count: aiNodes.length,
       ai_node_names: aiNodes.map((ai) => ai.name),
       clash_rule_lines: clashRuleLines,

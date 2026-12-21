@@ -62,41 +62,144 @@ def parse_entrance_ips(ip_txt: str):
     return entrances
 
 
-def render_ai_proxy(ai):
-    """Render an optional private AI-专线 proxy entry for Mihomo / FlClash."""
-    ai_type = ai.get('type', 'vless')
-    ai_name = ai.get('name', 'GCP-AI')
-    dialer = ai.get('dialer_proxy')
+def _yaml_host(host: str) -> str:
+    return json.dumps(host) if ':' in host else host
+
+
+def _with_mask(addr: str, default_mask: str) -> str:
+    trimmed = addr.strip()
+    return trimmed if '/' in trimmed else f"{trimmed}{default_mask}"
+
+
+def render_extra_proxy(node):
+    """Render a private extra proxy entry (ss / vless / wireguard / masque) for Mihomo / FlClash."""
+    node_type = node.get('type', 'vless')
+    node_name = node.get('name', 'GCP-AI')
+    dialer = node.get('dialer_proxy')
     dialer_line = f"\n    dialer-proxy: {dialer}" if dialer else ""
 
-    if ai_type == 'ss':
-        return f"""  - name: "{ai_name}"
+    if node_type == 'ss':
+        return f"""  - name: {json.dumps(node_name)}
     type: ss
-    server: {ai['server']}
-    port: {int(ai.get('port', 8443))}
-    cipher: {ai.get('cipher', 'aes-256-gcm')}
-    password: "{ai['password']}"
+    server: {_yaml_host(node['server'])}
+    port: {int(node.get('port', 8443))}
+    cipher: {node.get('cipher', 'aes-256-gcm')}
+    password: {json.dumps(node['password'])}
     udp: false{dialer_line}
 """
 
-    if ai_type == 'vless':
-        return f"""  - name: "{ai_name}"
+    if node_type == 'wireguard':
+        port = int(node.get('port', 51820))
+        mtu = int(node.get('mtu', 1280))
+        keepalive = int(node.get('persistent_keepalive', 25))
+        udp = "true" if node.get('udp', True) else "false"
+        remote_dns = "true" if node.get('remote_dns_resolve', True) else "false"
+        ip_val = node.get('ip')
+        ipv6_val = node.get('ipv6')
+        ip_line = f"\n    ip: {ip_val.split('/')[0].strip()}" if ip_val else ""
+        ipv6_line = f"\n    ipv6: {json.dumps(_with_mask(ipv6_val, '/128'))}" if ipv6_val else ""
+        psk = node.get('preshared_key')
+        psk_line = f"\n        pre-shared-key: {json.dumps(psk)}" if psk else ""
+        reserved = node.get('reserved')
+        reserved_line = (
+            f"\n        reserved: [{', '.join(str(int(x)) for x in reserved)}]"
+            if isinstance(reserved, list) and reserved
+            else ""
+        )
+        default_allowed = (
+            ['0.0.0.0/0', '::/0'] if (ip_val and ipv6_val)
+            else (['::/0'] if ipv6_val else ['0.0.0.0/0'])
+        )
+        raw_allowed = node.get('allowed_ips')
+        allowed_list = raw_allowed if isinstance(raw_allowed, list) and raw_allowed else default_allowed
+        allowed_str = ", ".join(json.dumps(item) for item in allowed_list)
+
+        awg = node.get('amnezia_wg_option')
+        awg_line = ""
+        if isinstance(awg, dict):
+            i1_part = f", i1: {json.dumps(awg['i1'])}" if awg.get('i1') else ""
+            awg_line = (
+                f"\n    amnezia-wg-option: {{jc: {int(awg.get('jc', 4))}, "
+                f"jmin: {int(awg.get('jmin', 10))}, jmax: {int(awg.get('jmax', 50))}, "
+                f"s1: {int(awg.get('s1', 0))}, s2: {int(awg.get('s2', 0))}, "
+                f"h1: {int(awg.get('h1', 1))}, h2: {int(awg.get('h2', 2))}, "
+                f"h3: {int(awg.get('h3', 3))}, h4: {int(awg.get('h4', 4))}{i1_part}}}"
+            )
+        dns_list = node.get('dns')
+        dns_items = dns_list if isinstance(dns_list, list) and dns_list else ['1.1.1.1', '8.8.8.8']
+        dns_str = ", ".join(json.dumps(d) for d in dns_items)
+
+        return f"""  - name: {json.dumps(node_name)}
+    type: wireguard
+    private-key: {json.dumps(node['private_key'])}{ip_line}{ipv6_line}
+    peers:
+      - server: {_yaml_host(node['server'])}
+        port: {port}
+        public-key: {json.dumps(node['public_key'])}{psk_line}{reserved_line}
+        allowed-ips: [{allowed_str}]
+        persistent-keepalive: {keepalive}{awg_line}
+    mtu: {mtu}
+    udp: {udp}
+    remote-dns-resolve: {remote_dns}
+    dns: [{dns_str}]{dialer_line}
+"""
+
+    if node_type == 'masque':
+        port = int(node.get('port', 443))
+        network_line = "\n    network: h2" if node.get('network') == 'h2' else ""
+        uri = node.get('uri') or 'https://cloudflareaccess.com'
+        sni = node.get('sni') or 'consumer-masque.cloudflareclient.com'
+        ip_val = _with_mask(node.get('ip') or '172.16.0.2/32', '/32')
+        ipv6_val = node.get('ipv6')
+        ipv6_line = f"\n    ipv6: {json.dumps(_with_mask(ipv6_val, '/128'))}" if ipv6_val else ""
+        cc = node.get('congestion_controller') or 'bbr'
+        mtu = int(node.get('mtu', 1280))
+        udp = "true" if node.get('udp', True) else "false"
+        remote_dns = "true" if node.get('remote_dns_resolve', True) else "false"
+        dns_list = node.get('dns')
+        dns_items = dns_list if isinstance(dns_list, list) and dns_list else ['1.1.1.1', '8.8.8.8']
+        dns_str = ", ".join(json.dumps(d) for d in dns_items)
+
+        return f"""  - name: {json.dumps(node_name)}
+    type: masque
+    server: {_yaml_host(node['server'])}
+    port: {port}{network_line}
+    uri: {uri}
+    sni: {sni}
+    private-key: {json.dumps(node['private_key'])}
+    public-key: {json.dumps(node['public_key'])}{ipv6_line}
+    ip: {ip_val}
+    congestion-controller: {cc}
+    ip-stack:
+      mode: gvisor
+    handshake-timeout: 5
+    mtu: {mtu}
+    udp: {udp}
+    remote-dns-resolve: {remote_dns}
+    dns: [{dns_str}]{dialer_line}
+"""
+
+    if node_type == 'vless':
+        return f"""  - name: {json.dumps(node_name)}
     type: vless
-    server: {ai['server']}
-    port: {int(ai.get('port', 443))}
-    uuid: {ai['uuid']}
+    server: {_yaml_host(node['server'])}
+    port: {int(node.get('port', 443))}
+    uuid: {node['uuid']}
     network: tcp
     udp: false
     tls: true
-    flow: {ai.get('flow', 'xtls-rprx-vision')}
-    servername: {ai['server_name']}
-    client-fingerprint: {ai.get('client_fingerprint', 'chrome')}{dialer_line}
+    flow: {node.get('flow', 'xtls-rprx-vision')}
+    servername: {node['server_name']}
+    client-fingerprint: {node.get('client_fingerprint', 'chrome')}{dialer_line}
     reality-opts:
-      public-key: {ai['public_key']}
-      short-id: {ai['short_id']}
+      public-key: {node['public_key']}
+      short-id: {node['short_id']}
 """
 
-    raise ValueError(f"Unsupported AI proxy type: {ai_type}")
+    raise ValueError(f"Unsupported proxy type: {node_type}")
+
+
+render_ai_proxy = render_extra_proxy
 
 
 def load_entry_domain(work_dir: Path) -> str:
@@ -157,6 +260,15 @@ def generate():
         for entry in effective_entrances
     )
 
+    media_proxy_blocks = []
+    media_quoted_names = []
+    media_file = work_dir / 'media-nodes.json'
+    if media_file.exists():
+        raw_media = json.loads(media_file.read_text())
+        media_items = raw_media if isinstance(raw_media, list) else [raw_media]
+        media_quoted_names = [json.dumps(item.get("name", "WARP")) for item in media_items]
+        media_proxy_blocks = [render_extra_proxy(item) for item in media_items]
+
     ai_proxy_blocks = []
     ai_group_proxies = ['"日常流媒体"', "DIRECT"]
     ai_file = work_dir / 'ai-node.json'
@@ -164,18 +276,20 @@ def generate():
         raw_ai = json.loads(ai_file.read_text())
         ai_items = raw_ai if isinstance(raw_ai, list) else [raw_ai]
         for ai in reversed(ai_items):
-            ai_group_proxies.insert(0, f'"{ai.get("name", "GCP-AI")}"')
-        ai_proxy_blocks = [render_ai_proxy(ai) for ai in ai_items]
+            ai_group_proxies.insert(0, json.dumps(ai.get("name", "GCP-AI")))
+        ai_proxy_blocks = [render_extra_proxy(ai) for ai in ai_items]
 
+    media_proxy_yaml = "".join(media_proxy_blocks)
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
-    discord_group_proxies = ['"日常流媒体"'] + [
-        item for item in ai_group_proxies if item != '"日常流媒体"'
+    discord_group_proxies = ['"日常流媒体"'] + media_quoted_names + [
+        item for item in ai_group_proxies
+        if item != '"日常流媒体"' and item not in media_quoted_names
     ]
     discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
 
     entrance_quoted_names = [json.dumps(entry['name']) for entry in effective_entrances]
-    media_group_proxies = entrance_quoted_names + ["DIRECT"]
+    media_group_proxies = entrance_quoted_names + media_quoted_names + ["DIRECT"]
     media_group_lines = "\n".join(f"      - {item}" for item in media_group_proxies)
     extra_fake_ip_line = f"\n    - {json.dumps(entry_domain)}" if entry_domain else ""
 
@@ -186,7 +300,7 @@ mixed-port: 7892
 allow-lan: false
 mode: rule
 log-level: info
-ipv6: false
+ipv6: true
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: strict
@@ -211,7 +325,7 @@ sniffer:
 dns:
   enable: true
   listen: 127.0.0.1:1053
-  ipv6: false
+  ipv6: true
   respect-rules: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
@@ -258,7 +372,7 @@ dns:
 
 proxies:
 {cf_proxy_yaml}
-{ai_proxy_yaml}
+{media_proxy_yaml}{ai_proxy_yaml}
 proxy-groups:
   - name: 日常流媒体
     type: select

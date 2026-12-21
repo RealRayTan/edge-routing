@@ -1,5 +1,5 @@
 import { EntranceNode } from "./github.js";
-import { AiNodeConfig, NodeProfile } from "./types.js";
+import { ExtraNodeConfig, NodeProfile } from "./types.js";
 
 function toBase64Utf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -14,28 +14,122 @@ function formatHostForUri(server: string): string {
   return server.includes(":") && !server.startsWith("[") ? `[${server}]` : server;
 }
 
-function renderAiUri(ai: AiNodeConfig): string {
-  const host = formatHostForUri(ai.server);
+/**
+ * Shadowrocket export-style query encoding:
+ * preserves literal `/`, `,`, `:` (required by Shadowrocket for base64 keys, comma lists, and URIs)
+ * while encoding `+`, `=`, `{`, `}`, `"`, spaces, etc.
+ */
+function encodeSrValue(value: string): string {
+  return encodeURIComponent(value)
+    .replace(/%2F/g, "/")
+    .replace(/%2C/g, ",")
+    .replace(/%3A/g, ":");
+}
 
-  if (ai.type === "ss") {
-    const port = ai.port ?? 8443;
-    const cipher = ai.cipher ?? "aes-256-gcm";
-    const userInfo = toBase64Utf8(`${cipher}:${ai.password}`);
-    return `ss://${userInfo}@${host}:${port}#${encodeURIComponent(ai.name)}`;
+function stripMask(addr: string): string {
+  return addr.split("/")[0].trim();
+}
+
+function renderExtraUri(node: ExtraNodeConfig): string {
+  const host = formatHostForUri(node.server);
+
+  if (node.type === "ss") {
+    const port = node.port ?? 8443;
+    const cipher = node.cipher ?? "aes-256-gcm";
+    const userInfo = toBase64Utf8(`${cipher}:${node.password}`);
+    return `ss://${userInfo}@${host}:${port}#${encodeURIComponent(node.name)}`;
   }
 
-  const port = ai.port ?? 443;
-  const flow = ai.flow ?? "xtls-rprx-vision";
-  const fp = ai.client_fingerprint ?? "chrome";
+  if (node.type === "wireguard") {
+    const port = node.port ?? 51820;
+    const mtu = node.mtu ?? 1280;
+    const keepalive = node.persistent_keepalive ?? 25;
+    const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
+    const query: string[] = [
+      `publicKey=${encodeSrValue(node.public_key)}`,
+      `privateKey=${encodeSrValue(node.private_key)}`,
+    ];
+    if (node.preshared_key) {
+      query.push(`presharedKey=${encodeSrValue(node.preshared_key)}`);
+    }
+    const addrParts: string[] = [];
+    if (node.ip) addrParts.push(stripMask(node.ip));
+    if (node.ipv6) addrParts.push(stripMask(node.ipv6));
+    if (addrParts.length > 0) {
+      query.push(`ip=${encodeSrValue(addrParts.join(","))}`);
+    }
+    query.push(`mtu=${mtu}`);
+    query.push(`dns=${encodeSrValue(dnsList.join(","))}`);
+    query.push(`keepalive=${keepalive}`);
+    if (node.udp ?? true) {
+      query.push("udp=1");
+    }
+    if (node.reserved && node.reserved.length > 0) {
+      query.push(`reserved=${node.reserved.join(",")}`);
+    } else if (node.amnezia_wg_option) {
+      query.push("reserved=0,0,0");
+    }
+    if (node.amnezia_wg_option) {
+      const f = node.amnezia_wg_option;
+      const obfsObj: Record<string, string> = {
+        jc: String(f.jc),
+        jmin: String(f.jmin),
+        jmax: String(f.jmax),
+        s1: String(f.s1),
+        s2: String(f.s2),
+        h1: String(f.h1),
+        h2: String(f.h2),
+        h3: String(f.h3),
+        h4: String(f.h4),
+        ...(f.i1 ? { i1: f.i1 } : {}),
+        random_trailers: "false",
+        disable_cookies: "false",
+      };
+      query.push("obfs=amneziawg");
+      query.push(`obfsParam=${encodeSrValue(JSON.stringify(obfsObj))}`);
+      query.push("flag=CDN");
+    }
+    return `wg://${host}:${port}?${query.join("&")}#${encodeURIComponent(node.name)}`;
+  }
+
+  if (node.type === "masque") {
+    const port = node.port ?? 443;
+    const ip = stripMask(node.ip ?? "172.16.0.2/32") || "172.16.0.2";
+    const mtu = node.mtu ?? 1280;
+    const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
+    const cc = node.congestion_controller ?? "bbr";
+    const sni = node.sni ?? "consumer-masque.cloudflareclient.com";
+    const uri = node.uri ?? "https://cloudflareaccess.com";
+    const query: string[] = [
+      `publicKey=${encodeSrValue(node.public_key)}`,
+      `privateKey=${encodeSrValue(node.private_key)}`,
+      `ip=${encodeSrValue(ip)}`,
+      `mtu=${mtu}`,
+      `dns=${encodeSrValue(dnsList.join(","))}`,
+      "udp=1",
+      `cc=${encodeSrValue(cc)}`,
+      `sni=${encodeSrValue(sni)}`,
+      `uri=${encodeSrValue(uri)}`,
+    ];
+    if (node.network === "h2") {
+      query.push("h2=1");
+    }
+    query.push("flag=CDN");
+    return `masque://${host}:${port}?${query.join("&")}#${encodeURIComponent(node.name)}`;
+  }
+
+  const port = node.port ?? 443;
+  const flow = node.flow ?? "xtls-rprx-vision";
+  const fp = node.client_fingerprint ?? "chrome";
   return (
-    `vless://${encodeURIComponent(ai.uuid)}@${host}:${port}` +
+    `vless://${encodeURIComponent(node.uuid)}@${host}:${port}` +
     `?encryption=none&security=reality` +
-    `&sni=${encodeURIComponent(ai.server_name)}` +
+    `&sni=${encodeURIComponent(node.server_name)}` +
     `&fp=${encodeURIComponent(fp)}` +
-    `&pbk=${encodeURIComponent(ai.public_key)}` +
-    `&sid=${encodeURIComponent(ai.short_id)}` +
+    `&pbk=${encodeURIComponent(node.public_key)}` +
+    `&sid=${encodeURIComponent(node.short_id)}` +
     `&flow=${encodeURIComponent(flow)}` +
-    `&type=tcp#${encodeURIComponent(ai.name)}`
+    `&type=tcp#${encodeURIComponent(node.name)}`
   );
 }
 
@@ -48,10 +142,12 @@ export function renderShadowrocketSubscription(params: {
   port?: number;
   entryDomain?: string;
   nodeProfile: NodeProfile;
-  aiNodes: AiNodeConfig[];
+  aiNodes: ExtraNodeConfig[];
+  mediaNodes?: ExtraNodeConfig[];
   mode: "all" | "cf";
 }): string {
   const { nodeProfile, aiNodes, mode } = params;
+  const mediaNodes = params.mediaNodes ?? [];
   const entrances: EntranceNode[] =
     params.entrances && params.entrances.length > 0
       ? params.entrances
@@ -82,8 +178,11 @@ export function renderShadowrocketSubscription(params: {
   });
 
   if (mode === "all") {
+    for (const media of mediaNodes) {
+      uris.push(renderExtraUri(media));
+    }
     for (const ai of aiNodes) {
-      uris.push(renderAiUri(ai));
+      uris.push(renderExtraUri(ai));
     }
   }
 

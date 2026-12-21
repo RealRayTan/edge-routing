@@ -56,12 +56,20 @@ def build_secrets_payload(root: Path, rotate_token: bool = False) -> Dict[str, s
     else:
         ai_json = "[]"
 
+    media_file = work_dir / "media-nodes.json"
+    if media_file.exists():
+        media_obj = json.loads(media_file.read_text(encoding="utf-8"))
+        media_json = json.dumps(media_obj, ensure_ascii=False, separators=(",", ":"))
+    else:
+        media_json = "[]"
+
     token = load_or_create_token(work_dir / "worker-token.txt", rotate=rotate_token)
 
     payload: Dict[str, str] = {
         "SUB_TOKEN": token,
         "NODE_PROFILE_JSON": json.dumps(profile_obj, ensure_ascii=False, separators=(",", ":")),
         "AI_NODES_JSON": ai_json,
+        "MEDIA_NODES_JSON": media_json,
     }
 
     dns_file = work_dir / "dns-switch.json"

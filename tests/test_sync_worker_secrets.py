@@ -75,6 +75,22 @@ class SyncWorkerSecretsTests(unittest.TestCase):
             (root / ".work" / "ai-node.json").unlink()
             payload_no_ai = build_secrets_payload(root)
             self.assertEqual(payload_no_ai["AI_NODES_JSON"], "[]")
+            self.assertEqual(payload_no_ai["MEDIA_NODES_JSON"], "[]")
+
+    def test_media_nodes_secret_included_and_masked(self):
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_work_dir(root, with_ai=True)
+            (root / ".work" / "media-nodes.json").write_text(
+                json.dumps([{"name": "WARP-AWG", "type": "wireguard", "private_key": "warp-priv-secret-xyz"}]),
+                encoding="utf-8",
+            )
+            buf = io.StringIO()
+            with redirect_stdout(buf):
+                payload = sync_secrets(root=root, dry_run=True)
+            self.assertIn("MEDIA_NODES_JSON", payload)
+            self.assertEqual(json.loads(payload["MEDIA_NODES_JSON"])[0]["name"], "WARP-AWG")
+            self.assertNotIn("warp-priv-secret-xyz", buf.getvalue())
 
     def test_dry_run_masks_all_secrets_in_output(self):
         with TemporaryDirectory() as tmp:

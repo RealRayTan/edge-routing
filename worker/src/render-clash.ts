@@ -1,43 +1,131 @@
 import { EntranceNode } from "./github.js";
-import { AiNodeConfig, NodeProfile, UpstreamError } from "./types.js";
+import { ExtraNodeConfig, NodeProfile, UpstreamError } from "./types.js";
 
 function yamlQuote(value: string): string {
   return JSON.stringify(value);
 }
 
-function renderAiProxy(ai: AiNodeConfig): string {
-  const dialerLine = ai.dialer_proxy ? `\n    dialer-proxy: ${ai.dialer_proxy}` : "";
+function yamlHost(host: string): string {
+  return host.includes(":") ? yamlQuote(host) : host;
+}
 
-  if (ai.type === "ss") {
-    const port = ai.port ?? 8443;
-    const cipher = ai.cipher ?? "aes-256-gcm";
-    return `  - name: ${yamlQuote(ai.name)}
+function withMask(addr: string, defaultMask: string): string {
+  const trimmed = addr.trim();
+  return trimmed.includes("/") ? trimmed : `${trimmed}${defaultMask}`;
+}
+
+function renderExtraProxy(node: ExtraNodeConfig): string {
+  const dialerLine = node.dialer_proxy ? `\n    dialer-proxy: ${node.dialer_proxy}` : "";
+
+  if (node.type === "ss") {
+    const port = node.port ?? 8443;
+    const cipher = node.cipher ?? "aes-256-gcm";
+    return `  - name: ${yamlQuote(node.name)}
     type: ss
-    server: ${ai.server}
+    server: ${yamlHost(node.server)}
     port: ${port}
     cipher: ${cipher}
-    password: ${yamlQuote(ai.password)}
+    password: ${yamlQuote(node.password)}
     udp: false${dialerLine}
 `;
   }
 
-  const port = ai.port ?? 443;
-  const flow = ai.flow ?? "xtls-rprx-vision";
-  const fp = ai.client_fingerprint ?? "chrome";
-  return `  - name: ${yamlQuote(ai.name)}
+  if (node.type === "wireguard") {
+    const port = node.port ?? 51820;
+    const mtu = node.mtu ?? 1280;
+    const keepalive = node.persistent_keepalive ?? 25;
+    const udp = node.udp ?? true;
+    const remoteDns = node.remote_dns_resolve ?? true;
+    const ipLine = node.ip ? `\n    ip: ${node.ip.split("/")[0].trim()}` : "";
+    const ipv6Line = node.ipv6 ? `\n    ipv6: ${yamlQuote(withMask(node.ipv6, "/128"))}` : "";
+    const pskLine = node.preshared_key
+      ? `\n        pre-shared-key: ${yamlQuote(node.preshared_key)}`
+      : "";
+    const reservedLine =
+      node.reserved && node.reserved.length > 0
+        ? `\n        reserved: [${node.reserved.join(", ")}]`
+        : "";
+    const defaultAllowed =
+      node.ip && node.ipv6
+        ? ["0.0.0.0/0", "::/0"]
+        : node.ipv6
+          ? ["::/0"]
+          : ["0.0.0.0/0"];
+    const allowedIps = (node.allowed_ips && node.allowed_ips.length > 0 ? node.allowed_ips : defaultAllowed)
+      .map((item) => yamlQuote(item))
+      .join(", ");
+    const awg = node.amnezia_wg_option;
+    const awgLine = awg
+      ? `\n    amnezia-wg-option: {jc: ${awg.jc}, jmin: ${awg.jmin}, jmax: ${awg.jmax}, s1: ${awg.s1}, s2: ${awg.s2}, h1: ${awg.h1}, h2: ${awg.h2}, h3: ${awg.h3}, h4: ${awg.h4}${awg.i1 ? `, i1: ${yamlQuote(awg.i1)}` : ""}}`
+      : "";
+    const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
+    const dnsLine = `\n    dns: [${dnsList.map((d) => yamlQuote(d)).join(", ")}]`;
+
+    return `  - name: ${yamlQuote(node.name)}
+    type: wireguard
+    private-key: ${yamlQuote(node.private_key)}${ipLine}${ipv6Line}
+    peers:
+      - server: ${yamlHost(node.server)}
+        port: ${port}
+        public-key: ${yamlQuote(node.public_key)}${pskLine}${reservedLine}
+        allowed-ips: [${allowedIps}]
+        persistent-keepalive: ${keepalive}${awgLine}
+    mtu: ${mtu}
+    udp: ${udp}
+    remote-dns-resolve: ${remoteDns}${dnsLine}${dialerLine}
+`;
+  }
+
+  if (node.type === "masque") {
+    const port = node.port ?? 443;
+    const networkLine = node.network === "h2" ? "\n    network: h2" : "";
+    const uri = node.uri ?? "https://cloudflareaccess.com";
+    const sni = node.sni ?? "consumer-masque.cloudflareclient.com";
+    const ip = withMask(node.ip ?? "172.16.0.2/32", "/32");
+    const ipv6Line = node.ipv6 ? `\n    ipv6: ${yamlQuote(withMask(node.ipv6, "/128"))}` : "";
+    const cc = node.congestion_controller ?? "bbr";
+    const mtu = node.mtu ?? 1280;
+    const udp = node.udp ?? true;
+    const remoteDns = node.remote_dns_resolve ?? true;
+    const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
+    const dnsLine = `\n    dns: [${dnsList.map((d) => yamlQuote(d)).join(", ")}]`;
+
+    return `  - name: ${yamlQuote(node.name)}
+    type: masque
+    server: ${yamlHost(node.server)}
+    port: ${port}${networkLine}
+    uri: ${uri}
+    sni: ${sni}
+    private-key: ${yamlQuote(node.private_key)}
+    public-key: ${yamlQuote(node.public_key)}${ipv6Line}
+    ip: ${ip}
+    congestion-controller: ${cc}
+    ip-stack:
+      mode: gvisor
+    handshake-timeout: 5
+    mtu: ${mtu}
+    udp: ${udp}
+    remote-dns-resolve: ${remoteDns}${dnsLine}${dialerLine}
+`;
+  }
+
+  const port = node.port ?? 443;
+  const flow = node.flow ?? "xtls-rprx-vision";
+  const fp = node.client_fingerprint ?? "chrome";
+  return `  - name: ${yamlQuote(node.name)}
     type: vless
-    server: ${ai.server}
+    server: ${yamlHost(node.server)}
     port: ${port}
-    uuid: ${ai.uuid}
+    uuid: ${node.uuid}
     network: tcp
     udp: false
     tls: true
     flow: ${flow}
-    servername: ${ai.server_name}
+    servername: ${node.server_name}
     client-fingerprint: ${fp}${dialerLine}
     reality-opts:
-      public-key: ${ai.public_key}
-      short-id: ${ai.short_id}
+      public-key: ${node.public_key}
+      short-id: ${node.short_id}
 `;
 }
 
@@ -50,10 +138,12 @@ export function renderClashConfig(params: {
   port?: number;
   entryDomain?: string;
   nodeProfile: NodeProfile;
-  aiNodes: AiNodeConfig[];
+  aiNodes: ExtraNodeConfig[];
+  mediaNodes?: ExtraNodeConfig[];
   clashTemplate: string;
 }): string {
   const { nodeProfile, aiNodes, clashTemplate } = params;
+  const mediaNodes = params.mediaNodes ?? [];
   const entrances: EntranceNode[] =
     params.entrances && params.entrances.length > 0
       ? params.entrances
@@ -96,21 +186,26 @@ export function renderClashConfig(params: {
     )
     .join("\n");
 
+  const mediaQuotedNames = mediaNodes.map((node) => yamlQuote(node.name));
   const aiQuotedNames = aiNodes.map((ai) => yamlQuote(ai.name));
   const aiGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
   const aiGroupLines = aiGroupProxies.map((item) => `      - ${item}`).join("\n");
 
   const discordGroupProxies = [
     yamlQuote("日常流媒体"),
-    ...aiGroupProxies.filter((item) => item !== yamlQuote("日常流媒体")),
+    ...mediaQuotedNames,
+    ...aiGroupProxies.filter(
+      (item) => item !== yamlQuote("日常流媒体") && !mediaQuotedNames.includes(item),
+    ),
   ];
   const discordGroupLines = discordGroupProxies.map((item) => `      - ${item}`).join("\n");
 
   const entranceQuotedNames = effectiveEntrances.map((entry) => yamlQuote(entry.name));
-  const mediaGroupProxies = [...entranceQuotedNames, "DIRECT"];
+  const mediaGroupProxies = [...entranceQuotedNames, ...mediaQuotedNames, "DIRECT"];
   const mediaGroupLines = mediaGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const aiProxyYaml = aiNodes.map((ai) => renderAiProxy(ai)).join("");
+  const mediaProxyYaml = mediaNodes.map((node) => renderExtraProxy(node)).join("");
+  const aiProxyYaml = aiNodes.map((ai) => renderExtraProxy(ai)).join("");
   const extraFakeIpLine = entryDomain ? `\n    - ${yamlQuote(entryDomain)}` : "";
 
   const proxyEntry = `# Murge / Mihomo / FlClash 统一订阅配置 (由 CF Worker 动态生成)
@@ -120,7 +215,7 @@ mixed-port: 7892
 allow-lan: false
 mode: rule
 log-level: info
-ipv6: false
+ipv6: true
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: strict
@@ -145,7 +240,7 @@ sniffer:
 dns:
   enable: true
   listen: 127.0.0.1:1053
-  ipv6: false
+  ipv6: true
   respect-rules: false
   enhanced-mode: fake-ip
   fake-ip-range: 198.18.0.1/16
@@ -192,7 +287,7 @@ dns:
 
 proxies:
 ${cfProxyYaml}
-${aiProxyYaml}
+${mediaProxyYaml}${aiProxyYaml}
 proxy-groups:
   - name: 日常流媒体
     type: select

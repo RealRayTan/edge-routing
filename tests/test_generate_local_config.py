@@ -209,3 +209,92 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertNotIn('172.64.154.1', content)
             fake_ip_section = content.split('fake-ip-filter:', 1)[1].split('default-nameserver:', 1)[0]
             self.assertIn('"edge.example.test"', fake_ip_section)
+
+    def test_generates_warp_media_and_route64_wireguard_nodes(self):
+        with TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            (temp_path / 'ip.txt').write_text('104.16.39.201:443#CF-MEDIA\n')
+            work_dir = temp_path / '.work'
+            work_dir.mkdir()
+            (work_dir / 'node-profile.json').write_text(json.dumps({
+                'type': 'vless',
+                'uuid': 'test-uuid-1234',
+                'server_port': 443,
+                'tls': {'enabled': True, 'server_name': 'test.pages.dev'},
+                'transport': {'type': 'ws', 'path': '/proxyip=1.2.3.4:443', 'headers': {'Host': 'test.pages.dev'}}
+            }))
+            (work_dir / 'media-nodes.json').write_text(json.dumps([
+                {
+                    'name': 'WARP-AWG',
+                    'type': 'wireguard',
+                    'server': '162.159.192.1',
+                    'port': 2408,
+                    'private_key': 'wg-priv-key==',
+                    'public_key': 'wg-pub-key==',
+                    'ip': '172.16.0.2',
+                    'ipv6': '2606:4700:110::2/128',
+                    'mtu': 1280,
+                    'dns': ['1.1.1.1', '8.8.8.8'],
+                    'amnezia_wg_option': {
+                        'jc': 5, 'jmin': 20, 'jmax': 60,
+                        's1': 0, 's2': 0, 'h1': 1, 'h2': 2, 'h3': 3, 'h4': 4,
+                        'i1': '<r 2><b 0x8180>',
+                    },
+                },
+                {
+                    'name': 'WARP-MASQUE-H2',
+                    'type': 'masque',
+                    'server': '162.159.198.2',
+                    'port': 443,
+                    'network': 'h2',
+                    'private_key': 'msq-priv-key==',
+                    'public_key': 'msq-pub-key==',
+                    'ip': '172.16.0.2/32',
+                    'mtu': 1280,
+                },
+            ]))
+            (work_dir / 'ai-node.json').write_text(json.dumps([
+                {
+                    'name': 'ROUTE64-AI',
+                    'type': 'wireguard',
+                    'server': '84.75.178.7',
+                    'port': 20229,
+                    'private_key': 'r64-priv==',
+                    'public_key': 'r64-pub==',
+                    'ipv6': '2a11:6c7:f49:e5::2/64',
+                    'mtu': 1280,
+                    'allowed_ips': ['::/1', '8000::/1'],
+                    'dns': ['2602:fc59:b0:9e::64', '2001:67c:2960::64'],
+                },
+                {
+                    'name': 'GCP-AI-SS',
+                    'type': 'ss',
+                    'server': '198.51.100.10',
+                    'port': 8443,
+                    'cipher': 'aes-256-gcm',
+                    'password': 'secret-ss-password',
+                    'dialer_proxy': 'CF-MEDIA',
+                },
+            ]))
+            clients_dir = temp_path / 'clients'
+            clients_dir.mkdir()
+            (clients_dir / 'clash.yaml').write_text('rule-providers:\n  dummy: test\nrules:\n  - DIRECT\n')
+
+            with patch('scripts.generate_local_config.ROOT', temp_path):
+                generate()
+
+            content = (clients_dir / 'flclash.local.yaml').read_text()
+            self.assertIn('ipv6: true', content)
+            self.assertIn('name: "WARP-AWG"', content)
+            self.assertIn('amnezia-wg-option: {jc: 5, jmin: 20, jmax: 60', content)
+            self.assertIn('name: "WARP-MASQUE-H2"', content)
+            self.assertIn('type: masque', content)
+            self.assertIn('network: h2', content)
+            self.assertIn('name: "ROUTE64-AI"', content)
+            self.assertIn('dns: ["2602:fc59:b0:9e::64", "2001:67c:2960::64"]', content)
+            media_section = content.split('  - name: 日常流媒体', 1)[1].split('  - name: AI-专线', 1)[0]
+            self.assertIn('"WARP-AWG"', media_section)
+            self.assertIn('"WARP-MASQUE-H2"', media_section)
+            ai_section = content.split('  - name: AI-专线', 1)[1].split('  - name: Discord', 1)[0]
+            self.assertIn('"ROUTE64-AI"', ai_section)
+            self.assertNotIn('"WARP-AWG"', ai_section)

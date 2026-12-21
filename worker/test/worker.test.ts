@@ -45,6 +45,86 @@ const SAMPLE_VLESS_AI = {
   dialer_proxy: "CF-MEDIA",
 };
 
+const SAMPLE_ROUTE64_WG = {
+  name: "ROUTE64-AI",
+  type: "wireguard",
+  server: "84.75.178.7",
+  port: 20229,
+  private_key: "route64-secret-private-key-base64==",
+  public_key: "nhdwMiv71/NGSGGUWpWXvNyySZxabaskxAr3JvOi0X8=",
+  ipv6: "2a11:6c7:f49:e5::2/64",
+  mtu: 1280,
+  allowed_ips: ["::/1", "8000::/1"],
+  persistent_keepalive: 25,
+  udp: true,
+  remote_dns_resolve: true,
+  dns: ["2602:fc59:b0:9e::64", "2001:67c:2960::64"],
+};
+
+const SAMPLE_WARP_MEDIA = [
+  {
+    name: "WARP-AWG",
+    type: "wireguard",
+    server: "162.159.192.1",
+    port: 2408,
+    private_key: "warp-awg-secret-private-key-base64==",
+    public_key: "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=",
+    ip: "172.16.0.2",
+    ipv6: "2606:4700:110::2/128",
+    mtu: 1280,
+    persistent_keepalive: 25,
+    udp: true,
+    remote_dns_resolve: true,
+    dns: ["1.1.1.1", "8.8.8.8"],
+    amnezia_wg_option: {
+      jc: 5,
+      jmin: 20,
+      jmax: 60,
+      s1: 0,
+      s2: 0,
+      h1: 1,
+      h2: 2,
+      h3: 3,
+      h4: 4,
+      i1: "<r 2><b 0x8180>",
+    },
+  },
+  {
+    name: "WARP-MASQUE-H2",
+    type: "masque",
+    server: "162.159.198.2",
+    port: 443,
+    network: "h2",
+    uri: "https://cloudflareaccess.com",
+    sni: "consumer-masque.cloudflareclient.com",
+    private_key: "warp-masque-secret-private-key==",
+    public_key: "warp-masque-public-key==",
+    ip: "172.16.0.2/32",
+    mtu: 1280,
+    udp: true,
+    congestion_controller: "bbr",
+    remote_dns_resolve: true,
+    dns: ["1.1.1.1", "8.8.8.8"],
+  },
+  {
+    name: "WARP-MASQUE-H3",
+    type: "masque",
+    server: "162.159.198.1",
+    port: 443,
+    network: "quic",
+    uri: "https://cloudflareaccess.com",
+    sni: "consumer-masque.cloudflareclient.com",
+    private_key: "warp-masque-secret-private-key==",
+    public_key: "warp-masque-public-key==",
+    ip: "172.16.0.2/32",
+    mtu: 1280,
+    udp: true,
+    congestion_controller: "bbr",
+    remote_dns_resolve: true,
+    dns: ["1.1.1.1", "8.8.8.8"],
+  },
+];
+
 const SAMPLE_DNS_SWITCH = {
   entry_domain: "edge.example.test",
   zone_id: "zone-secret-id-123",
@@ -475,5 +555,62 @@ describe("edge-routing subscription worker", () => {
       "172.64.154.1",
       "104.16.39.201",
     ]);
+  });
+
+  it("renders WARP (AWG + MASQUE H2/H3) media nodes and Route64 WireGuard AI node across Clash, Shadowrocket, and Health", async () => {
+    mockGitHubFetch({ ipBody: "104.16.39.201:443#CF-MEDIA\n" });
+    const envWithUpgrade = {
+      MEDIA_NODES_JSON: JSON.stringify(SAMPLE_WARP_MEDIA),
+      AI_NODES_JSON: JSON.stringify([SAMPLE_ROUTE64_WG, SAMPLE_SS_AI]),
+    };
+
+    const clashRes = await callWorker(`/${TEST_TOKEN}/clash`, {}, envWithUpgrade);
+    expect(clashRes.status).toBe(200);
+    const yaml = await clashRes.text();
+    expect(yaml).toContain("ipv6: true");
+    expect(yaml).toContain('name: "WARP-AWG"');
+    expect(yaml).toContain("amnezia-wg-option: {jc: 5, jmin: 20, jmax: 60, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4, i1: \"<r 2><b 0x8180>\"}");
+    expect(yaml).toContain('name: "WARP-MASQUE-H2"');
+    expect(yaml).toContain("type: masque");
+    expect(yaml).toContain("network: h2");
+    expect(yaml).toContain('name: "WARP-MASQUE-H3"');
+    expect(yaml).toContain('name: "ROUTE64-AI"');
+    expect(yaml).toContain('ipv6: "2a11:6c7:f49:e5::2/64"');
+    expect(yaml).toContain('dns: ["2602:fc59:b0:9e::64", "2001:67c:2960::64"]');
+
+    const mediaSection = yaml.split("  - name: 日常流媒体")[1].split("  - name: AI-专线")[0];
+    expect(mediaSection).toContain('"CF-MEDIA"');
+    expect(mediaSection).toContain('"WARP-AWG"');
+    expect(mediaSection).toContain('"WARP-MASQUE-H2"');
+
+    const aiSection = yaml.split("  - name: AI-专线")[1].split("  - name: Discord")[0];
+    expect(aiSection).toContain('"ROUTE64-AI"');
+    expect(aiSection).toContain('"GCP-AI-SS"');
+    expect(aiSection).not.toContain('"WARP-AWG"');
+
+    const discordSection = yaml.split("  - name: Discord")[1].split("rule-providers:")[0];
+    expect(discordSection).toContain('"WARP-AWG"');
+    expect(discordSection).toContain('"ROUTE64-AI"');
+
+    const srRes = await callWorker(`/${TEST_TOKEN}/shadowrocket`, {}, envWithUpgrade);
+    expect(srRes.status).toBe(200);
+    const srLines = decodeBase64Utf8(await srRes.text()).split("\n");
+    expect(srLines).toHaveLength(6);
+    expect(srLines[1]).toMatch(/^wg:\/\/162\.159\.192\.1:2408\?.*obfs=amneziawg.*#WARP-AWG$/);
+    expect(srLines[2]).toMatch(/^masque:\/\/162\.159\.198\.2:443\?.*h2=1.*flag=CDN#WARP-MASQUE-H2$/);
+    expect(srLines[3]).toMatch(/^masque:\/\/162\.159\.198\.1:443\?.*flag=CDN#WARP-MASQUE-H3$/);
+    expect(srLines[3]).not.toContain("h2=1");
+    expect(srLines[4]).toMatch(/^wg:\/\/84\.75\.178\.7:20229\?.*ip=2a11:6c7:f49:e5::2.*dns=2602:fc59:b0:9e::64,2001:67c:2960::64.*#ROUTE64-AI$/);
+
+    const healthRes = await callWorker(`/${TEST_TOKEN}/health`, {}, envWithUpgrade);
+    expect(healthRes.status).toBe(200);
+    const healthText = await healthRes.text();
+    const healthJson = JSON.parse(healthText) as Record<string, unknown>;
+    expect(healthJson.media_node_count).toBe(3);
+    expect(healthJson.media_node_names).toEqual(["WARP-AWG", "WARP-MASQUE-H2", "WARP-MASQUE-H3"]);
+    expect(healthJson.ai_node_names).toEqual(["ROUTE64-AI", "GCP-AI-SS"]);
+    expect(healthText).not.toContain("warp-awg-secret-private-key");
+    expect(healthText).not.toContain("warp-masque-secret-private-key");
+    expect(healthText).not.toContain("route64-secret-private-key");
   });
 });
