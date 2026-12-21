@@ -98,7 +98,7 @@ function renderExtraUri(node: ExtraNodeConfig): string {
     const mtu = node.mtu ?? 1280;
     const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
     const cc = node.congestion_controller ?? "bbr";
-    const sni = node.sni ?? "consumer-masque.cloudflareclient.com";
+    const sni = node.sni ?? "www.temu.com";
     const uri = node.uri ?? "https://cloudflareaccess.com";
     const query: string[] = [
       `publicKey=${encodeSrValue(node.public_key)}`,

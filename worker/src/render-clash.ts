@@ -80,7 +80,7 @@ function renderExtraProxy(node: ExtraNodeConfig): string {
     const port = node.port ?? 443;
     const networkLine = node.network === "h2" ? "\n    network: h2" : "";
     const uri = node.uri ?? "https://cloudflareaccess.com";
-    const sni = node.sni ?? "consumer-masque.cloudflareclient.com";
+    const sni = node.sni ?? "www.temu.com";
     const ip = withMask(node.ip ?? "172.16.0.2/32", "/32");
     const ipv6Line = node.ipv6 ? `\n    ipv6: ${yamlQuote(withMask(node.ipv6, "/128"))}` : "";
     const cc = node.congestion_controller ?? "bbr";

@@ -276,7 +276,7 @@ function parseNodeItem(raw: unknown, index: number, label: string): ExtraNodeCon
       port: port ?? 443,
       network: (rawNetwork as "h2" | "quic" | undefined) ?? "quic",
       uri: parseOptionalString(raw, "uri") ?? "https://cloudflareaccess.com",
-      sni: parseOptionalString(raw, "sni") ?? "consumer-masque.cloudflareclient.com",
+      sni: parseOptionalString(raw, "sni") ?? "www.temu.com",
       private_key: requireNonEmptyString(raw, "private_key", context).trim(),
       public_key: requireNonEmptyString(raw, "public_key", context).trim(),
       ip: parseOptionalString(raw, "ip") ?? "172.16.0.2/32",

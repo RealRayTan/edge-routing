@@ -148,7 +148,7 @@ def render_extra_proxy(node):
         port = int(node.get('port', 443))
         network_line = "\n    network: h2" if node.get('network') == 'h2' else ""
         uri = node.get('uri') or 'https://cloudflareaccess.com'
-        sni = node.get('sni') or 'consumer-masque.cloudflareclient.com'
+        sni = node.get('sni') or 'www.temu.com'
         ip_val = _with_mask(node.get('ip') or '172.16.0.2/32', '/32')
         ipv6_val = node.get('ipv6')
         ipv6_line = f"\n    ipv6: {json.dumps(_with_mask(ipv6_val, '/128'))}" if ipv6_val else ""

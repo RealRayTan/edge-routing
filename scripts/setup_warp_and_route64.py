@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 WG_SERVER_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo="
 MASQUE_EDGE_URI = "https://cloudflareaccess.com"
-MASQUE_EDGE_SNI = "consumer-masque.cloudflareclient.com"
+MASQUE_EDGE_SNI = "www.temu.com"
 MASQUE_PUBLIC_KEY_FALLBACK = (
     "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEIaU7MToJm9NKp8YfGxR6r+/h4mcG7SxI8tsW8OR1A5tv/zCzVbCRRh2t87/kxnP6lAy0lkr7qYwu+ox+k3dr6w=="
 )
@@ -55,12 +55,12 @@ DEFAULT_AWG_CANDIDATES = [
 ]
 
 DEFAULT_MASQUE_H2_CANDIDATES = [
-    ("162.159.198.2", 443),
-    ("162.159.199.2", 443),
-    ("162.159.198.10", 443),
-    ("162.159.199.10", 443),
-    ("162.159.198.2", 8443),
-    ("162.159.199.2", 4443),
+    ("162.159.198.88", 443),
+    ("162.159.199.55", 443),
+    ("162.159.198.55", 443),
+    ("162.159.199.88", 443),
+    ("162.159.198.88", 8443),
+    ("162.159.199.55", 4443),
 ]
 
 DEFAULT_MASQUE_H3_CANDIDATES = [
