@@ -2,22 +2,21 @@
 
 ## 1. Shadowrocket（iOS / macOS 小火箭）
 
-`shadowrocket.conf` 包含极简 3 分组与全套分流规则，**不含任何节点密钥**；不要把它当成节点订阅导入，而是在小火箭「配置」页添加并启用：
+`shadowrocket.conf` 包含极简 2 分组与全套分流规则，**不含任何节点密钥**；不要把它当成节点订阅导入，而是在小火箭「配置」页添加并启用：
 
 ```text
 https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf
 ```
 
 首页「全局路由」选择「配置」，节点则通过私有 Worker 节点订阅下发：
-- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket`（下发全部节点：`CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2` 及 `AI-专线` 节点）
-- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket?nodes=cf`（下发 `CF-MEDIA` + `WARP-AWG` + `WARP-MASQUE-H2`，**不覆盖本地已手动绑定「代理通过 -> `CF-MEDIA`」的链式 `GCP-AI-SS`**；使用该模式时请留空订阅备注以保持 `CF-MEDIA` 原名）
+- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket`（下发全部节点：`CF-MEDIA`、`WARP-AWG` 及 `AI-专线` 节点）
+- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket?nodes=cf`（下发 `CF-MEDIA` + `WARP-AWG`，**不覆盖本地已手动绑定「代理通过 -> `CF-MEDIA`」的链式 `GCP-AI-SS`**；使用该模式时请留空订阅备注以保持 `CF-MEDIA` 原名）
 
 当前配置要点：
 - 已开启 `ipv6 = true`（`prefer-ipv6 = false`）以兼容 WireGuard / IPv6 隧道节点；保留 `block-quic = all-proxy` 与 `udp-policy-not-supported-behaviour = REJECT`。
-- 策略组保持极简 3 分组：
-  - **`日常流媒体`**：`CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2`、`DIRECT`
+- 策略组保持极简 2 分组：
+  - **`日常流媒体`**：`WARP-AWG`（默认）、`CF-MEDIA`、`DIRECT`
   - **`AI-专线`**：`GCP-AI-SS`、`TT`、`CF-MEDIA`、`DIRECT`
-  - **`Discord`**：`CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2`、`GCP-AI-SS`、`DIRECT`
 - Steam 下载与国内缓存 CDN 全走 `DIRECT`，Steam 商店/社区走 `日常流媒体`；YouTube 与 Google 网盘/图床留在 `日常流媒体`，其余 Google 生态及社区自动更新 AI 规则集统一走 `AI-专线`（防 Gemini 会话分裂 `1060` 与搜索弹盾）；未引入大体积第三方广告规则集，避免误杀与性能负担。
 
 ---

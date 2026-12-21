@@ -8,9 +8,6 @@ proxy-groups:
   - name: AI-专线
     type: select
     include-all: true
-  - name: Discord
-    type: select
-    include-all: true
 
 rule-providers:
   icloud:
@@ -136,7 +133,7 @@ rules:
   - RULE-SET,icloud,DIRECT
   - RULE-SET,apple,DIRECT
 
-  # YouTube 与 Google 大文件下载/图床留在免费高速通道（优先于整包 Google 规则，避免消耗 AI-专线 流量）
+  # YouTube、Discord 附件与 Google 大文件下载/图床留在免费高速通道（优先于整包 Google 规则，避免消耗 AI-专线 流量）
   - DOMAIN-SUFFIX,googlevideo.com,日常流媒体
   - DOMAIN-SUFFIX,youtube.com,日常流媒体
   - DOMAIN-SUFFIX,ytimg.com,日常流媒体
@@ -145,20 +142,7 @@ rules:
   - DOMAIN-SUFFIX,drive.google.com,日常流媒体
   - DOMAIN-SUFFIX,photos.google.com,日常流媒体
   - DOMAIN-SUFFIX,googleusercontent.com,日常流媒体
-
-  # Discord 独立分流（置于 Google 整体规则之前，确保 GCS 附件域名命中 Discord）
-  - DOMAIN-SUFFIX,discord.com,Discord
-  - DOMAIN-SUFFIX,discord.gg,Discord
-  - DOMAIN-SUFFIX,discord.media,Discord
-  - DOMAIN-SUFFIX,discord.co,Discord
-  - DOMAIN-SUFFIX,discordapp.com,Discord
-  - DOMAIN-SUFFIX,discordapp.net,Discord
-  - DOMAIN-SUFFIX,discordcdn.com,Discord
-  - DOMAIN-SUFFIX,discordstatus.com,Discord
-  - DOMAIN-SUFFIX,discordsays.com,Discord
-  - DOMAIN-SUFFIX,discord-activities.com,Discord
-  - DOMAIN-SUFFIX,discordactivities.com,Discord
-  - DOMAIN,discord-attachments-uploads-prd.storage.googleapis.com,Discord
+  - DOMAIN,discord-attachments-uploads-prd.storage.googleapis.com,日常流媒体
 
   # AI 独立业务（社区自动更新 AI 规则集 + 整包 Google 非大流量生态，根治会话分裂 1060 与手动打补丁）
   - RULE-SET,ai,AI-专线

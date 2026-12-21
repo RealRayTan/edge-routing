@@ -26,8 +26,10 @@
   | **`WARP-MASQUE-H2`** | MASQUE HTTP/2 TCP 443（SNI `www.temu.com`） | `162.159.198.88:443` | **248 ms** | **-43%**（免疫 UDP QoS 备胎） |
   | `CF-MEDIA`（旧主干） | VLESS-WS-TLS（EdgeTunnel Pages） | `104.16.39.201:443` | 438 ms | 基线（保留给 LG 电视与兜底） |
 
-- **后续观察项**：
-  - 连续多晚在晚高峰（21:00–00:30）观察 `WARP-AWG` 是否受本地运营商 UDP QoS 影响以及 Google 搜索弹盾频率；若 `WARP-AWG` 晚高峰长期稳定，可进一步裁掉 `WARP-MASQUE-H2`，精简为 `WARP-AWG`（电脑/手机主力）+ `CF-MEDIA`（电视与兜底）。
+- **晚高峰验证与极简收口（2026-12-21 22:00）**：
+  - 22:00 晚高峰实测 `WARP-AWG`（`162.159.195.1:2408`）下载峰值达 **18 MB/s（~144 Mbps）**，Discord 聊天与图片秒加载（同时间旧 `CF-MEDIA` 测 `speed.cloudflare.com` 15 秒超时、`YouTube 204` 2360 ms）；
+  - 实测发现 `WARP-MASQUE-H2` 在小火箭里外层连通有 248 ms 但内层无法正常打开 YouTube/Spotify，遂直接移除 `WARP-MASQUE-H2`；
+  - 将 `WARP-AWG` 提升为 `日常流媒体` 默认首位，并因 `WARP-AWG` 不再受公共 `PROXYIP` 拥堵影响，**移除独立 `Discord` 分组收敛为极简 2 分组**（`日常流媒体` + `AI-专线`，仅保留 1 行 Discord GCS 附件归入 `日常流媒体` 避免消耗 AI 流量）。
 
 ---
 

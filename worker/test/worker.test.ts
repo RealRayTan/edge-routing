@@ -245,11 +245,7 @@ describe("edge-routing subscription worker", () => {
     expect(yaml).toContain("dialer-proxy: CF-MEDIA");
     expect(yaml).toContain("rule-providers:");
     expect(yaml).toContain("rules:");
-
-    const discordSection = yaml.split("  - name: Discord")[1].split("rule-providers:")[0];
-    expect(discordSection.indexOf('"日常流媒体"')).toBeLessThan(
-      discordSection.indexOf('"GCP-AI-SS"'),
-    );
+    expect(yaml).not.toContain("  - name: Discord");
     expect(yaml).not.toContain("  - name: Twitter/X");
   });
 
@@ -582,15 +578,13 @@ describe("edge-routing subscription worker", () => {
     expect(mediaSection).toContain('"CF-MEDIA"');
     expect(mediaSection).toContain('"WARP-AWG"');
     expect(mediaSection).toContain('"WARP-MASQUE-H2"');
+    expect(mediaSection.indexOf('"WARP-AWG"')).toBeLessThan(mediaSection.indexOf('"CF-MEDIA"'));
 
-    const aiSection = yaml.split("  - name: AI-专线")[1].split("  - name: Discord")[0];
+    const aiSection = yaml.split("  - name: AI-专线")[1].split("rule-providers:")[0];
     expect(aiSection).toContain('"ROUTE64-AI"');
     expect(aiSection).toContain('"GCP-AI-SS"');
     expect(aiSection).not.toContain('"WARP-AWG"');
-
-    const discordSection = yaml.split("  - name: Discord")[1].split("rule-providers:")[0];
-    expect(discordSection).toContain('"WARP-AWG"');
-    expect(discordSection).toContain('"ROUTE64-AI"');
+    expect(yaml).not.toContain("  - name: Discord");
 
     const srRes = await callWorker(`/${TEST_TOKEN}/shadowrocket`, {}, envWithUpgrade);
     expect(srRes.status).toBe(200);

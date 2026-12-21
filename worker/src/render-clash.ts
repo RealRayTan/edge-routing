@@ -191,17 +191,8 @@ export function renderClashConfig(params: {
   const aiGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
   const aiGroupLines = aiGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const discordGroupProxies = [
-    yamlQuote("日常流媒体"),
-    ...mediaQuotedNames,
-    ...aiGroupProxies.filter(
-      (item) => item !== yamlQuote("日常流媒体") && !mediaQuotedNames.includes(item),
-    ),
-  ];
-  const discordGroupLines = discordGroupProxies.map((item) => `      - ${item}`).join("\n");
-
   const entranceQuotedNames = effectiveEntrances.map((entry) => yamlQuote(entry.name));
-  const mediaGroupProxies = [...entranceQuotedNames, ...mediaQuotedNames, "DIRECT"];
+  const mediaGroupProxies = [...mediaQuotedNames, ...entranceQuotedNames, "DIRECT"];
   const mediaGroupLines = mediaGroupProxies.map((item) => `      - ${item}`).join("\n");
 
   const mediaProxyYaml = mediaNodes.map((node) => renderExtraProxy(node)).join("");
@@ -297,10 +288,6 @@ ${mediaGroupLines}
     type: select
     proxies:
 ${aiGroupLines}
-  - name: Discord
-    type: select
-    proxies:
-${discordGroupLines}
 `;
 
   return `${proxyEntry}\n${rulesAndProviders}`;

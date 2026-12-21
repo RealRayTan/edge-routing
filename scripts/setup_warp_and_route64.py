@@ -273,15 +273,14 @@ def register_warp_credentials(work_dir: Path) -> Dict[str, Any]:
 def build_media_nodes_from_warp(
     creds: Dict[str, Any],
     awg_endpoint: Tuple[str, int] = ("162.159.192.1", 2408),
-    h2_endpoint: Tuple[str, int] = ("162.159.198.2", 443),
+    h2_endpoint: Optional[Tuple[str, int]] = None,
     h3_endpoint: Optional[Tuple[str, int]] = None,
 ) -> List[Dict[str, Any]]:
-    """Build curated WARP-AWG and WARP-MASQUE-H2 (plus optional H3) node configs."""
+    """Build curated WARP-AWG (plus optional MASQUE H2/H3) node configs."""
     wg = creds["wireguard"]
-    msq = creds["masque"]
+    msq = creds.get("masque") or {}
 
     awg_ip, awg_port = awg_endpoint
-    h2_ip, h2_port = h2_endpoint
 
     awg_node: Dict[str, Any] = {
         "name": "WARP-AWG",
@@ -301,29 +300,32 @@ def build_media_nodes_from_warp(
     if wg.get("address_v6"):
         awg_node["ipv6"] = wg["address_v6"]
 
-    h2_node: Dict[str, Any] = {
-        "name": "WARP-MASQUE-H2",
-        "type": "masque",
-        "server": h2_ip,
-        "port": h2_port,
-        "network": "h2",
-        "uri": MASQUE_EDGE_URI,
-        "sni": MASQUE_EDGE_SNI,
-        "private_key": msq["private_key"],
-        "public_key": msq.get("public_key") or MASQUE_PUBLIC_KEY_FALLBACK,
-        "ip": msq.get("address_v4") or "172.16.0.2",
-        "mtu": 1280,
-        "udp": True,
-        "congestion_controller": "bbr",
-        "remote_dns_resolve": True,
-        "dns": ["1.1.1.1", "8.8.8.8"],
-    }
-    if msq.get("address_v6"):
-        h2_node["ipv6"] = msq["address_v6"]
+    nodes = [awg_node]
 
-    nodes = [awg_node, h2_node]
+    if h2_endpoint is not None and msq.get("private_key"):
+        h2_ip, h2_port = h2_endpoint
+        h2_node: Dict[str, Any] = {
+            "name": "WARP-MASQUE-H2",
+            "type": "masque",
+            "server": h2_ip,
+            "port": h2_port,
+            "network": "h2",
+            "uri": MASQUE_EDGE_URI,
+            "sni": MASQUE_EDGE_SNI,
+            "private_key": msq["private_key"],
+            "public_key": msq.get("public_key") or MASQUE_PUBLIC_KEY_FALLBACK,
+            "ip": msq.get("address_v4") or "172.16.0.2",
+            "mtu": 1280,
+            "udp": True,
+            "congestion_controller": "bbr",
+            "remote_dns_resolve": True,
+            "dns": ["1.1.1.1", "8.8.8.8"],
+        }
+        if msq.get("address_v6"):
+            h2_node["ipv6"] = msq["address_v6"]
+        nodes.append(h2_node)
 
-    if h3_endpoint is not None:
+    if h3_endpoint is not None and msq.get("private_key"):
         h3_ip, h3_port = h3_endpoint
         h3_node: Dict[str, Any] = {
             "name": "WARP-MASQUE-H3",
@@ -556,16 +558,14 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.register_warp:
         creds = register_warp_credentials(work_dir)
         endpoints = probe_best_warp_endpoints(args.interface) if args.probe_warp else {
-            "awg": ("162.159.192.1", 2408),
-            "h2": ("162.159.198.2", 443),
+            "awg": ("162.159.195.1", 2408),
         }
         nodes = build_media_nodes_from_warp(
             creds,
             awg_endpoint=endpoints["awg"],
-            h2_endpoint=endpoints["h2"],
         )
         _write_secret_json(work_dir / "media-nodes.json", nodes)
-        print(f"Registered WARP credentials and wrote {len(nodes)} media nodes to {work_dir / 'media-nodes.json'} (secrets redacted).")
+        print(f"Registered WARP credentials and wrote {len(nodes)} media node(s) to {work_dir / 'media-nodes.json'} (secrets redacted).")
     elif args.probe_warp:
         creds_file = work_dir / "warp-credentials.json"
         endpoints = probe_best_warp_endpoints(args.interface)
@@ -574,7 +574,6 @@ def main(argv: Optional[List[str]] = None) -> int:
             nodes = build_media_nodes_from_warp(
                 creds,
                 awg_endpoint=endpoints["awg"],
-                h2_endpoint=endpoints["h2"],
             )
             _write_secret_json(work_dir / "media-nodes.json", nodes)
             print(f"Updated {work_dir / 'media-nodes.json'} with best probed endpoints.")

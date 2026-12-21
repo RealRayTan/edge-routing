@@ -28,13 +28,12 @@ flowchart LR
 3. **Edit once, update every device**
    This public repo only holds routing rules. Your private keys stay in your own Cloudflare account. When you tap "Update Subscription", a tiny private helper combines the latest rules with your private keys on the fly—**it never carries your browsing traffic, it only builds your config**.
 
-## The 3 Groups
+## The 2 Groups
 
-| Group | What It Handles | Recommended Pick |
+| Group | What It Handles | Default Pick |
 |---|---|---|
-| **日常流媒体** | YouTube, X, GitHub, Steam Store/Community, general overseas sites | `WARP-AWG` (fastest) on PC/Mac/iOS; switch to `WARP-MASQUE-H2` if evening peak feels throttled; `CF-MEDIA` as fallback |
+| **日常流媒体** | YouTube, X, Discord (including media uploads), GitHub, Steam Store/Community, general overseas sites | Defaults straight to `WARP-AWG` (fast & free, ~18 MB/s at evening peak); `CF-MEDIA` kept as fallback |
 | **AI-专线** | Gemini, ChatGPT, Claude, Cursor, plus Google Search & account sign-in (YouTube videos and Drive downloads stay on the free fast tunnel) | Your dedicated AI node (`GCP-AI-SS`, emergency backup `TT`) |
-| **Discord** | Discord chat, voice, and media uploads | `WARP-AWG` or `WARP-MASQUE-H2` for smooth uploads and messaging |
 
 ## Quick Start
 

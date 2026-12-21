@@ -119,12 +119,7 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('password: "secret-ss-password"', content)
             self.assertIn('dialer-proxy: CF-MEDIA', content)
             self.assertIn('      - "GCP-AI-SS"', content)
-            self.assertIn('  - name: Discord', content)
-            discord_section = content.split('  - name: Discord', 1)[1].split('rule-providers:', 1)[0]
-            self.assertLess(
-                discord_section.index('"日常流媒体"'),
-                discord_section.index('"GCP-AI-SS"'),
-            )
+            self.assertNotIn('  - name: Discord', content)
             self.assertNotIn('  - name: Twitter/X', content)
 
     def test_generates_flat_select_group_for_multi_line_ip_txt(self):
@@ -295,6 +290,8 @@ class GenerateLocalConfigTests(unittest.TestCase):
             media_section = content.split('  - name: 日常流媒体', 1)[1].split('  - name: AI-专线', 1)[0]
             self.assertIn('"WARP-AWG"', media_section)
             self.assertIn('"WARP-MASQUE-H2"', media_section)
-            ai_section = content.split('  - name: AI-专线', 1)[1].split('  - name: Discord', 1)[0]
+            self.assertLess(media_section.index('"WARP-AWG"'), media_section.index('"CF-MEDIA"'))
+            ai_section = content.split('  - name: AI-专线', 1)[1].split('rule-providers:', 1)[0]
             self.assertIn('"ROUTE64-AI"', ai_section)
             self.assertNotIn('"WARP-AWG"', ai_section)
+            self.assertNotIn('  - name: Discord', content)

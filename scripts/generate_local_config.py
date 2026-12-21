@@ -282,14 +282,9 @@ def generate():
     media_proxy_yaml = "".join(media_proxy_blocks)
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
-    discord_group_proxies = ['"日常流媒体"'] + media_quoted_names + [
-        item for item in ai_group_proxies
-        if item != '"日常流媒体"' and item not in media_quoted_names
-    ]
-    discord_group_lines = "\n".join(f"      - {item}" for item in discord_group_proxies)
 
     entrance_quoted_names = [json.dumps(entry['name']) for entry in effective_entrances]
-    media_group_proxies = entrance_quoted_names + media_quoted_names + ["DIRECT"]
+    media_group_proxies = media_quoted_names + entrance_quoted_names + ["DIRECT"]
     media_group_lines = "\n".join(f"      - {item}" for item in media_group_proxies)
     extra_fake_ip_line = f"\n    - {json.dumps(entry_domain)}" if entry_domain else ""
 
@@ -382,10 +377,6 @@ proxy-groups:
     type: select
     proxies:
 {ai_group_lines}
-  - name: Discord
-    type: select
-    proxies:
-{discord_group_lines}
 """
 
     idx = clash_template.find('rule-providers:')

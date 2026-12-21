@@ -112,13 +112,17 @@ class SetupWarpAndRoute64Tests(unittest.TestCase):
             },
         }
         nodes = build_media_nodes_from_warp(creds)
-        self.assertEqual([n["name"] for n in nodes], ["WARP-AWG", "WARP-MASQUE-H2"])
-        self.assertEqual(nodes[1]["network"], "h2")
+        self.assertEqual([n["name"] for n in nodes], ["WARP-AWG"])
         self.assertIn("amnezia_wg_option", nodes[0])
 
-        nodes_with_h3 = build_media_nodes_from_warp(creds, h3_endpoint=("162.159.198.1", 443))
-        self.assertEqual([n["name"] for n in nodes_with_h3], ["WARP-AWG", "WARP-MASQUE-H2", "WARP-MASQUE-H3"])
-        self.assertEqual(nodes_with_h3[2]["network"], "quic")
+        nodes_with_masque = build_media_nodes_from_warp(
+            creds,
+            h2_endpoint=("162.159.198.88", 443),
+            h3_endpoint=("162.159.198.1", 443),
+        )
+        self.assertEqual([n["name"] for n in nodes_with_masque], ["WARP-AWG", "WARP-MASQUE-H2", "WARP-MASQUE-H3"])
+        self.assertEqual(nodes_with_masque[1]["network"], "h2")
+        self.assertEqual(nodes_with_masque[2]["network"], "quic")
 
 
 if __name__ == "__main__":
