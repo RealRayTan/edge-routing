@@ -1,110 +1,115 @@
-# Cloudflare Anycast 优选与双轨分流架构 (CF-MEDIA / AI-专线)
+# Cloudflare WARP / Anycast 优选与双轨分流架构 (WARP + CF-MEDIA / AI-专线)
 
-兼顾通用流媒体与下载的免费千兆极速，以及对风控敏感的 AI 业务高可用性。全平台（iOS、Windows、macOS、LG 电视）统一配置。
+兼顾日常流媒体与下载的免费原生低延迟，以及对风控敏感的 AI 业务纯净出口；由零凭据公开仓库 + 私有 Cloudflare Worker 统一分发，覆盖 Windows（Murge / Mihomo）、iOS / macOS（Shadowrocket）与 LG webOS 电视。
 
-[简体中文](README.md) | [English](README_en.md) | [优化实验记录](docs/optimization-log.md)
+[简体中文](README.md) | [English](README_en.md) | [优化实验记录](docs/optimization-log.md) | [架构铁律](AGENTS.md)
 
 ```mermaid
 flowchart LR
-    client["全平台客户端 (iOS / PC / Mac / LG 电视)"]
-    
-    subgraph media["日常流媒体通道 (CF-MEDIA)"]
-        entry["Anycast 优选入口 (本地测速固化 104.16.39.201)"]
-        worker["EdgeTunnel (Pages 运行时)"]
-        dest_gen["通用站点 (YouTube 4K / GitHub / Twitter / 常用下载)"]
-        entry --> worker --> dest_gen
+    client["全平台客户端 (Windows Murge / Mac & iOS 小火箭)"]
+    tv["LG webOS 电视 (Alcyone)"]
+
+    subgraph media["日常流媒体 & Discord 通道（免费原生高速）"]
+        warp["WARP 原生节点 (WARP-AWG 173ms / MASQUE-H2 248ms)"]
+        cf["CF-MEDIA 兜底 & 电视主干 (104.16.39.201 → EdgeTunnel)"]
+        dest_gen["通用站点 (YouTube 4K / X / Discord / GitHub)"]
+        warp --> dest_gen
+        cf --> dest_gen
     end
-    
-    subgraph ai["AI 专线通道 (AI-专线)"]
-        node_ai["AI 落地节点 (GCP-AI-SS 链式落地 / TT 备用)"]
+
+    subgraph ai["AI-专线通道（纯净独享出口）"]
+        node_ai["AI 落地节点 (GCP-AI-SS 链式 / 支持直连 Reality & WireGuard)"]
         dest_ai["AI 服务 (Gemini / AI Studio / Antigravity / OpenAI / Claude)"]
         node_ai --> dest_ai
     end
 
-    client -->|通用流量: 默认分流| entry
-    client -->|AI 流量: Gemini / Antigravity / OpenAI / Claude 等| node_ai
+    client -->|日常流量 / Discord| warp
+    client -.->|极端兜底| cf
+    tv -->|电视直连 #CF-MEDIA| cf
+    client -->|AI 业务隔离| node_ai
 ```
+
+> **控制面与数据面解耦**：仓库中的 `worker/`（`edge-routing-sub`）**不转发任何上网流量**，仅在你点击「更新订阅」时实时拉取 GitHub `main` 规则并结合 Cloudflare Encrypted Secrets 动态拼装客户端配置。
 
 ## 为什么需要本项目
 
-- **免费千兆流量与 AI 纯净出口兼得**。Cloudflare 机房 IP（ASN 13335）被 Google Gemini 严格封锁。本架构在客户端精准分离流量。99% 的大流量娱乐走完全免费的千兆 Anycast，AI 业务自动切换至纯净专线，彻底杜绝 400 报错与人机验证。
-- **告别节点频繁横跳与 502**。停用无意义的海外机房 Actions 测速，固化本地真实网络筛选的高速 Anycast 入口 `104.16.39.201`。采用静态直连替代多节点轮询竞速，长连接极其稳固，杜绝断流与网关超时。
-- **精准解决 YouTube 与 X 播放/加载假死**。针对 WebSocket 隧道不支持 UDP 的特性，Clash/FlClash 配置针对 YouTube（`googlevideo.com` / `youtube.com`）与 X/Twitter（`x.com` / `twitter.com` / `twimg.com`）阻断 QUIC（UDP 443），强制走高速 TCP（HTTP/2）消除超时假死，同时避免误伤 Discord 等其他应用；Shadowrocket 通过 `block-quic = all-proxy` 处理。
-- **全生态全设备统一配置**。一套设计对齐所有设备：iPhone、iPad、Windows、Mac 以及客厅中的 LG webOS OLED 电视，真正做到一次调优、全屋共享。
+- **突破 EdgeTunnel 瓶颈，免费层实现 173 ms 秒开**。旧版 EdgeTunnel 运行于 CF Pages JS 脚本，受限于 TCP+TLS+WS 多层握手、不支持 UDP 与公共 `PROXYIP` 拥堵（约 438 ms）。新版引入直连 Cloudflare 官方网关的 **`WARP-AWG`（AmneziaWG 混淆 UDP，实测 173 ms）** 与 **`WARP-MASQUE-H2`（TCP 443 HTTP/2，实测 248 ms）**，不经过 Serverless 转发、原生支持 UDP、告别 `PROXYIP` 限流；同时保留 `CF-MEDIA` 守护 LG 电视端与极端兜底。
+- **免费千兆流量与 AI 纯净出口兼得**。Cloudflare 出口容易触发 Google Gemini 等 AI 业务风控。本架构在客户端将 99% 大流量娱乐与 AI 业务精准拆离，AI 流量自动走独立 `AI-专线`（支持 `Shadowsocks`、`VLESS-Reality`、`WireGuard`）。
+- **告别多节点盲目横跳与 502**。坚持本地物理网卡（`en0`）实测，仅固化 1–2 个 0% 丢包精品端点，拒绝 100+ 节点 `url-test` 频繁切换导致的长连接断流。
+- **全生态全设备统一配置**。一次修改、一次推送，Windows、Mac、iPhone、iPad 与客厅 LG webOS 电视全屋对齐。
 
 ## 客户端一键配置
 
 ### 1. CF Worker 统一订阅（推荐：Windows Murge + iOS/macOS Shadowrocket）
-如果希望在 Mac 或 Windows 改完仓库规则/`ip.txt` 并 `git push` 后，各设备直接通过 URL 更新（告别本地生成与文件传图/传配置），可部署 `worker/` 下的私有 Cloudflare Worker：
-1. 首次部署 Worker（创建服务并获取绑定域名）：
+
+1. **首次部署 Worker**：
    ```bash
    cd worker && npm install && npx wrangler login && npm run deploy
    ```
-2. 在项目根目录同步 `.work/` 私有节点凭据至 Cloudflare Worker Secrets（会自动生成高熵 `SUB_TOKEN`）：
+2. **自动注册免费 WARP 凭证并探测本机最稳端点**（写入本地 `.work/media-nodes.json`，不提交仓库）：
+   ```bash
+   python3 scripts/setup_warp_and_route64.py --register-warp --probe-warp --interface en0
+   ```
+   *(可选：若后续导入 Route64 等 WireGuard `.conf` 到 `AI-专线`，可运行 `python3 scripts/setup_warp_and_route64.py --import-route64 .work/route64.conf`)*
+3. **同步 `.work/` 私有节点凭据至 Cloudflare Worker Secrets**（自动生成高熵 `SUB_TOKEN`）：
    ```bash
    python3 scripts/sync_worker_secrets.py
    ```
-3. **强烈推荐在 Cloudflare 绑定自定义子域名**（如 `https://<your-sub-domain>`）：
-   - 默认 `*.workers.dev` 在国内被阻断，且经由 `CF-MEDIA`（EdgeTunnel）代理回连 `*.workers.dev` 会触发 Cloudflare `1101` 限制；
-   - 绑定自定义子域名后，Murge 与 Shadowrocket 均可**关闭「通过代理更新」直连秒更**。
-4. 各端填入订阅地址：
-   - **Windows (Murge / Mihomo / FlClash)**：导入完整订阅 URL：
+4. **强烈推荐在 Cloudflare 绑定自定义子域名**（`https://<your-sub-domain>`）：
+   - 默认 `*.workers.dev` 在国内受阻，绑定自定义子域名后，Murge 与 Shadowrocket 均可**关闭「通过代理更新」直连秒更**。
+5. **各端填入订阅地址**：
+   - **Windows (Murge / Mihomo / FlClash)**：
      ```text
      https://<your-sub-domain>/<SUB_TOKEN>/clash
      ```
    - **Shadowrocket (iOS / macOS)**：
-     - 节点订阅（默认下发全部节点；若需保留本地已绑好前置代理的链式 `GCP-AI-SS` 节点，请加 `?nodes=cf` 并在小火箭中**留空订阅备注**以保持节点名为 `CF-MEDIA`）：
+     - 节点订阅（默认下发全部节点；若需保留本地已绑好前置代理的链式 `GCP-AI-SS`，请加 `?nodes=cf` 并**留空订阅备注**——该模式会自动下发 `CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2` 且不覆盖本地 `GCP-AI-SS`）：
        ```text
        https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket
        ```
      - 分流规则继续使用下方公开 `shadowrocket.conf` 的 `update-url`。
-   - **脱敏自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（仅返回入口 IP、节点名与规则行数，不输出任何密钥）。
-   - **可选：Worker Cron 自动切换灰云 DNS**：在 `.work/dns-switch.json` 配置灰云（`proxied: false`, `TTL = 60`）入口子域名与单 Zone `DNS:Edit` Token 并同步 Secrets 后，客户端统一指向该动态域名（无需手动切节点或更新订阅）；Worker 按定时任务在白天（06:00 BJT）切至 `#CF-FAST`、下班后（工作日 18:30 / 周末 13:30 BJT）切回 `#CF-MEDIA`，亦可通过 `https://<your-sub-domain>/<SUB_TOKEN>/switch?mode=fast|stable` 一键救急切换。
+   - **脱敏自检端点**：`https://<your-sub-domain>/<SUB_TOKEN>/health`（仅返回入口 IP、媒体/AI 节点名与规则行数，不输出任何密钥）。
+   - **可选：Worker Cron 灰云 DNS 切换**：配置 `.work/dns-switch.json` 后，`CF-MEDIA` 自动渲染为单入口灰云动态域名（`TTL = 60s`），支持定时与 `/<SUB_TOKEN>/switch?mode=fast|stable` 一键切换。
 
-### 2. 桌面端 (Murge / Clash Verge Rev / FlClash 本地兜底)
-- **Murge / Clash Verge Rev（Merge / 覆写模式）**：添加免翻 CDN 链接作为规则覆写：
-  ```
+### 2. 桌面端离线兜底（本地生成配置）
+- **Murge / Clash Verge Rev（Merge 覆写模式）**：
+  ```text
   https://fastly.jsdelivr.net/gh/RealRayTan/edge-routing@main/clients/clash.yaml
   ```
-- **FlClash / 离线兜底（本地配置模式）**：运行 `python3 scripts/generate_local_config.py`，并在客户端选择「从本地文件导入」生成的 `clients/flclash.local.yaml`，免去在线转换故障烦恼。
-- 自动生成“日常流媒体”、“AI-专线”与“Discord”分组，内嵌 YouTube 与 X/Twitter 专属 QUIC 阻断规则。
+- **离线独立配置模式**：运行 `python3 scripts/generate_local_config.py`，导入生成的 `clients/flclash.local.yaml`（与 Worker 渲染逻辑 1:1 同构）。
 
 ### 3. Shadowrocket (iOS / macOS)
-1. 在小火箭“配置”页面点击“从 URL 添加”，输入以下地址并下载应用：
-   ```
+1. 在小火箭「配置」页点击「从 URL 添加」，下载并应用：
+   ```text
    https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf
    ```
-2. 在首页确保“全局路由”设置为“配置”。
-3. 首页自动展示三大专线分组，自动执行分流。
+2. 首页「全局路由」设置为「配置」，自动呈现极简 3 分组。
 
 ### 4. LG webOS 电视
-与本项目仓库的 `104.16.39.201` 高吞吐节点完全统一。直接作为电视端 Alcyone 的主力接入点，保障电视海报抓取与 YouTube 4K 顺畅播放。
+保持 `ip.txt` 首行 `104.16.39.201:443#CF-MEDIA` 兼容电视端 Alcyone，保障海报抓取与 YouTube 4K 流畅播放。
 
-## 策略组设计
+## 策略组设计（极简 3 分组）
 
-| 策略组名称 | 默认出口 | 承载业务与特性 |
+| 策略组名称 | 可选节点 | 承载业务与特性 |
 |---|---|---|
-| **`日常流媒体`** | `CF-MEDIA` | 负责 YouTube、Twitter/X、GitHub 及通用下载。千兆带宽，完全免费。 |
-| **`AI-专线`** | `GCP-AI-SS` / `TT` | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok 等 AI 业务。支持通过 `CF-MEDIA` 链式落地（`Shadowsocks` 免嵌套 Reality 抖动）。 |
-| **`Discord`** | `CF-MEDIA`（备选 `GCP-AI-SS`） | 独立承载 Discord 消息、WebSocket 与图床流量；配合低负载 `PROXYIP` 保留千兆带宽，也可一键切至 `GCP-AI-SS` 备用（不占用 `TT`）。 |
+| **`日常流媒体`** | `CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2`、`DIRECT` | 负责 YouTube 4K、Twitter/X、GitHub、Steam 商店/社区及海外通用流量。推荐电脑/手机切至 `WARP-AWG`（173 ms，最快）或 `WARP-MASQUE-H2`（248 ms，纯 TCP 防 UDP 限速）。 |
+| **`AI-专线`** | `GCP-AI-SS`、`TT`、`日常流媒体`、`DIRECT`（可扩展 `VLESS-Reality` / `WireGuard`） | 负责 Gemini、Google AI Studio、Antigravity、OpenAI、Claude、Perplexity、Grok、Cursor 等风控敏感业务及需规避公共 `PROXYIP` 的服务。 |
+| **`Discord`** | `日常流媒体`、`WARP-AWG`、`WARP-MASQUE-H2`、`GCP-AI-SS`、`DIRECT` | 独立承载 Discord 消息、WebSocket 与图床附件；走 `WARP-AWG` / `WARP-MASQUE-H2` 可彻底免去公共 `PROXYIP` 拥堵且原生支持 UDP（排除 `TT`）。 |
 
 ## 安全与隐私说明
 
-- **零凭据暴露**。仓库中发布的 `clash.yaml`、`shadowrocket.conf` 与 `worker/` 源码仅包含分流规则、模板逻辑与公开逻辑，**完全不含任何节点信息、私密域名、UUID 密码或订阅 Token**；所有私有节点凭据与 `SUB_TOKEN` 仅托管在 Cloudflare Worker Encrypted Secrets 中，本地私有文件（`.work/`、`.work/worker-token.txt`、`worker/.dev.vars`）、本地成品配置（`clients/*.local.yaml`）与节点二维码（`clients/*.png`）均已纳入 `.gitignore` 忽略。
-- **无法单独作为代理连接**。他人仅下载这些配置文件无法连接到任何代理服务。客户端必须由使用者自行绑定并导入属于自己的节点订阅后方能生效。
-- **公共 Anycast IP 说明**。`ip.txt` 中收录的 `104.16.39.201` 为 Cloudflare 官方公开广播的公共 CDN 边缘地址，并非任何人的私有服务器。缺少专属 VLESS 凭据时无法建立任何隧道连接。
+- **零凭据暴露**。公开仓库仅含规则模板、公共 Anycast IP（`104.16.39.201`）与无状态渲染逻辑，**完全不含私密域名、UUID、私钥、密码或订阅 Token**；所有凭据仅存于本地 `.work/`（已 `.gitignore`）并加密托管于 Cloudflare Worker Encrypted Secrets。
+- **无法单独作为代理连接**。仅下载本仓库公开文件无法建立任何代理连接，须由使用者自行提供或注册私有节点凭据。
 
 ## 验证与测试
 
-本项目内置端到端链路健康自检与 Worker 单元测试，确保发布节点与订阅服务均稳定可用：
-
 ```bash
-# 运行 Python 单元测试（21 项单元测试全部通过）
+# 运行 Python 单元测试（27 项单元测试全部通过）
 python3 -m unittest discover -s tests -v
 
-# 运行 Cloudflare Worker 类型检查与单元测试（10 项 Vitest 单测全部通过）
-cd worker && npm run types && npm run typecheck && npm test
+# 运行 Cloudflare Worker 类型检查、单元测试与构建自检（14 项 Vitest 单测全部通过）
+cd worker && npm run types && npm run typecheck && npm test && npm run dry-run
 
-# 端到端链路可用性与分流检测
+# 端到端 CF-MEDIA 链路可用性检测
 python3 scripts/verify_chain.py --ip 104.16.39.201
 ```

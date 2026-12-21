@@ -2,7 +2,31 @@
 
 本文件按**时间倒序**记录本仓库自 2026-10 以来的架构演进、实测基准、回撤复盘与后续升级方向，与 [AGENTS.md](../AGENTS.md)（常驻硬性护栏）解耦，便于持续追加新实验记录而不膨胀核心规则。
 
-> **脱敏约束**：本日志仅记录公开 Cloudflare Anycast IP、通用协议结论与脱敏指标，严禁写入任何 `.work/` 私有域名、个人 VPS IP、`PROXYIP`、Zone/Record/Account ID、Token 或账号邮箱。
+> **脱敏约束**：本日志仅记录公开 Cloudflare Anycast / WARP IP、通用协议结论与脱敏指标，严禁写入任何 `.work/` 私有域名、个人 VPS IP、`PROXYIP`、私钥、Zone/Record/Account ID、Token 或账号邮箱。
+
+---
+
+## 阶段 6（2026-12-21）：突破 EdgeTunnel 瓶颈，引入 WARP 原生通道（`WARP-AWG` + `WARP-MASQUE-H2`）
+
+- **关键提交**：`f59286e`、`712604b`、`5191358`、`23232a9`
+- **背景与动因**：
+  - 2026-12-15（`f59286e`）因 EdgeTunnel 公共 `PROXYIP` 引发 SSL 证书不匹配，连 MediaStack `*Arr` 索引器都被迫绕行 `AI-专线`；同时旧架构走 CF Pages JS 运行时（TCP + TLS + WS Upgrade + 二次出站），日常连通延迟长期卡在 `400+ ms`。
+  - 调研并排除了 3 个高坑免费替代方案（`bot-hosting.net` 4 天续期共享脏 IP 容器、`VPN Gate` 公共志愿者 OpenVPN/SSTP 隐私与掉线风险、裸 `WireGuard` 纯 IPv6 隧道需跨洋绕欧美共享 NAT64），吸收了 `AmneziaWG`（混淆 UDP）+ `MASQUE H2`（伪装 TCP 443 HTTP/2）直连 Cloudflare 官方 WARP 网关的思路，收编进现有的单 Worker 订阅体系（杜绝 100+ 节点 `url-test` 横跳）。
+- **落地改动**：
+  - 扩展 `worker/` 与 `scripts/generate_local_config.py`，新增 `MEDIA_NODES_JSON`（`.work/media-nodes.json`）及 `wireguard`（含 `amnezia-wg-option`、节点级 `remote-dns-resolve` / DNS64）与 `masque`（`h2` / `quic`）全平台渲染（同步适配 Murge Mihomo YAML 与 Shadowrocket 真机 `wg://` / `masque://` 编码）。
+  - 新增零依赖脚本 `scripts/setup_warp_and_route64.py`，支持一键向官方 API 注册免费 WARP WireGuard + MASQUE 凭证、本机物理网卡 `en0` 探测最稳端点，以及后续导入 Route64 `.conf`。
+  - 全线开启 `ipv6 = true`，同时调整 `/shadowrocket?nodes=cf` 下发 `CF-MEDIA` + `MEDIA_NODES_JSON`（排除 `AI_NODES_JSON`），保护小火箭本地手动链式绑定的 `GCP-AI-SS`。
+  - **关键排障修复（`23232a9`）**：首版 `WARP-MASQUE-H2` 使用默认 SNI `consumer-masque.cloudflareclient.com` 时在 Shadowrocket 直接超时；通过物理网卡 `en0` 抓测定位到该域名在 TCP 443 会立即触发墙的 SNI RST 与 ~90s 临时封禁。将默认 SNI 换为 `www.temu.com` 并切换新端点 `162.159.198.88:443` 后，TLS 1.3 与 MASQUE mTLS 握手（181 ms）立刻打通。
+- **实测结果（2026-12-21 15:25，MacBook Shadowrocket 同网络连通性测试）**：
+
+  | 节点 | 协议与通道 | 精选端点（`en0` 0.0% 丢包） | 小火箭连通耗时 | 相对旧主干变化 |
+  |---|---|---|---|---|
+  | **`WARP-AWG`** | AmneziaWG 混淆 UDP（官方 WARP） | `162.159.195.1:2408` | **173 ms** | **-60%**（YouTube / X 秒开） |
+  | **`WARP-MASQUE-H2`** | MASQUE HTTP/2 TCP 443（SNI `www.temu.com`） | `162.159.198.88:443` | **248 ms** | **-43%**（免疫 UDP QoS 备胎） |
+  | `CF-MEDIA`（旧主干） | VLESS-WS-TLS（EdgeTunnel Pages） | `104.16.39.201:443` | 438 ms | 基线（保留给 LG 电视与兜底） |
+
+- **后续观察项**：
+  - 连续多晚在晚高峰（21:00–00:30）观察 `WARP-AWG` 是否受本地运营商 UDP QoS 影响以及 Google 搜索弹盾频率；若 `WARP-AWG` 晚高峰长期稳定，可进一步裁掉 `WARP-MASQUE-H2`，精简为 `WARP-AWG`（电脑/手机主力）+ `CF-MEDIA`（电视与兜底）。
 
 ---
 
@@ -80,7 +104,8 @@
 
 ## 后续真正升级路径（Backlog / ADR）
 
-- **Hysteria2（HY2）适用性评估（2026-12-08）**：
-  - **为什么不能用于 `CF-MEDIA`**：EdgeTunnel 运行于 Cloudflare Pages/Workers，仅支持 HTTP/WebSocket (TCP) 入站，不支持监听 UDP/QUIC 端口。
-  - **为什么不建议跑在当前 `GCP-AI-SS`**：当前 GCP 通过 `CF-MEDIA` 链式落地无法直通 UDP；且 GCP 出站按 GB 计费昂贵，叠加 HY2 Brutal 丢包冗余发包不适合视频/图文流。
-  - **未来根治方案**：若需全天候（含晚高峰）YouTube / X / Discord `<0.5s` 秒开交互，唯一有效路径是新增一台**自带月流量包的亚太直连优化线路 VPS**，部署 `sing-box` 双入站（`Hysteria2` 主用 + `VLESS-Reality` 防 UDP QoS 兜底），大流量下载与电视端继续留在免费 `CF-MEDIA`。
+- **流媒体/日常层（已于阶段 6 落地升级）**：
+  - 已通过 `WARP-AWG`（混淆 UDP，173 ms）+ `WARP-MASQUE-H2`（TCP 443，248 ms）绕开 EdgeTunnel Serverless 与公共 `PROXYIP` 瓶颈；待晚高峰多日验证后决定是否精简为单 `WARP-AWG` + `CF-MEDIA`（LG 电视与兜底）。
+- **`AI-专线` 长期替代路径（GCP 赠金到期后）**：
+  - 免费共享出口（WARP、bot-hosting、VPN Gate、纯 IPv6 + 欧美共享 NAT64）均存在风控或稳定性硬伤，不适合长期承载主力 AI 账号；
+  - **推荐长期方案**：新增一台自带月流量包的低价**独立 IPv4 VPS**（\$10–\$20/年美西普通线路，或 \$35–\$50/年亚太/美西三网优化线路），直连部署 `sing-box`（`VLESS-Reality` 主用 + 可选 `Hysteria2` 防丢包），彻底摆脱 `GCP-AI-SS` 的赠金期限与 TCP-over-TCP 链式抖动；本仓库 Worker 与本地生成器已内置 `vless` Reality 直连渲染，填入 `.work/ai-node.json` 即可无缝切换。
