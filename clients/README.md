@@ -18,7 +18,7 @@ https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowroc
   - **`日常流媒体`**：`CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2`、`DIRECT`
   - **`AI-专线`**：`GCP-AI-SS`、`TT`、`CF-MEDIA`、`DIRECT`
   - **`Discord`**：`CF-MEDIA`、`WARP-AWG`、`WARP-MASQUE-H2`、`GCP-AI-SS`、`DIRECT`
-- Steam 下载与国内缓存 CDN 全走 `DIRECT`，Steam 商店/社区走 `日常流媒体`；未引入大体积第三方广告规则集，避免误杀与性能负担。
+- Steam 下载与国内缓存 CDN 全走 `DIRECT`，Steam 商店/社区走 `日常流媒体`；YouTube 与 Google 网盘/图床留在 `日常流媒体`，其余 Google 生态及社区自动更新 AI 规则集统一走 `AI-专线`（防 Gemini 会话分裂 `1060` 与搜索弹盾）；未引入大体积第三方广告规则集，避免误杀与性能负担。
 
 ---
 

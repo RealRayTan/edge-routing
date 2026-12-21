@@ -8,7 +8,7 @@
 
 ## 阶段 6（2026-12-21）：突破 EdgeTunnel 瓶颈，引入 WARP 原生通道（`WARP-AWG` + `WARP-MASQUE-H2`）
 
-- **关键提交**：`f59286e`、`712604b`、`5191358`、`23232a9`
+- **关键提交**：`f59286e`、`712604b`、`5191358`、`23232a9`、`8c91b6d`、`62fc1a8`
 - **背景与动因**：
   - 2026-12-15（`f59286e`）因 EdgeTunnel 公共 `PROXYIP` 引发 SSL 证书不匹配，连 MediaStack `*Arr` 索引器都被迫绕行 `AI-专线`；同时旧架构走 CF Pages JS 运行时（TCP + TLS + WS Upgrade + 二次出站），日常连通延迟长期卡在 `400+ ms`。
   - 调研并排除了 3 个高坑免费替代方案（`bot-hosting.net` 4 天续期共享脏 IP 容器、`VPN Gate` 公共志愿者 OpenVPN/SSTP 隐私与掉线风险、裸 `WireGuard` 纯 IPv6 隧道需跨洋绕欧美共享 NAT64），吸收了 `AmneziaWG`（混淆 UDP）+ `MASQUE H2`（伪装 TCP 443 HTTP/2）直连 Cloudflare 官方 WARP 网关的思路，收编进现有的单 Worker 订阅体系（杜绝 100+ 节点 `url-test` 横跳）。
@@ -17,6 +17,7 @@
   - 新增零依赖脚本 `scripts/setup_warp_and_route64.py`，支持一键向官方 API 注册免费 WARP WireGuard + MASQUE 凭证、本机物理网卡 `en0` 探测最稳端点，以及后续导入 Route64 `.conf`。
   - 全线开启 `ipv6 = true`，同时调整 `/shadowrocket?nodes=cf` 下发 `CF-MEDIA` + `MEDIA_NODES_JSON`（排除 `AI_NODES_JSON`），保护小火箭本地手动链式绑定的 `GCP-AI-SS`。
   - **关键排障修复（`23232a9`）**：首版 `WARP-MASQUE-H2` 使用默认 SNI `consumer-masque.cloudflareclient.com` 时在 Shadowrocket 直接超时；通过物理网卡 `en0` 抓测定位到该域名在 TCP 443 会立即触发墙的 SNI RST 与 ~90s 临时封禁。将默认 SNI 换为 `www.temu.com` 并切换新端点 `162.159.198.88:443` 后，TLS 1.3 与 MASQUE mTLS 握手（181 ms）立刻打通。
+  - **根治 Gemini `(1060)` 与零补丁规则重构（`8c91b6d`、`62fc1a8`）**：排查定位 Gemini 网页首轮正常、次轮报 `尚未在你所在的地区推出。(1060)` 系 `accounts.google.com/RotateCookies` 及 `*.clients6.google.com` 漏入 `日常流媒体` 引发双出口会话分裂；随后在 `clash.yaml` 与 `shadowrocket.conf` 中砍掉 67 行手写补丁，改为 **YouTube / Drive / Photos / Discord 附件留在免费高速通道，其余整包 Google 生态 + 社区自动更新 AI 规则集（MetaCubeX `category-ai-!cn.yaml` / `AI.txt`）统一走 `AI-专线`**，同步消除 WARP 下 Google 搜索弹盾。
 - **实测结果（2026-12-21 15:25，MacBook Shadowrocket 同网络连通性测试）**：
 
   | 节点 | 协议与通道 | 精选端点（`en0` 0.0% 丢包） | 小火箭连通耗时 | 相对旧主干变化 |

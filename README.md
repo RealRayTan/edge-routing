@@ -33,7 +33,7 @@ flowchart LR
 | 分组 | 管什么 | 怎么选 |
 |---|---|---|
 | **日常流媒体** | YouTube、X、GitHub、Steam 商店/社区等海外日常网站 | 电脑和手机优先选 `WARP-AWG`（最快）；如果晚高峰偶发限速可切 `WARP-MASQUE-H2`（最稳）；`CF-MEDIA` 留作兜底 |
-| **AI-专线** | Gemini、AI Studio、Antigravity、ChatGPT、Claude、Cursor 等 | 选你自己的独立 AI 节点（当前为 `GCP-AI-SS`，备用 `TT`） |
+| **AI-专线** | Gemini、ChatGPT、Claude、Cursor 等 AI 工具，以及 Google 搜索和账号登录（YouTube 视频与网盘下载仍走免费高速通道） | 选你自己的独立 AI 节点（当前为 `GCP-AI-SS`，备用 `TT`） |
 | **Discord** | Discord 聊天、语音与发图 | 推荐选 `WARP-AWG` 或 `WARP-MASQUE-H2`，发图和消息更顺畅，不占用备用流量 |
 
 ## 快速上手

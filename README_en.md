@@ -33,7 +33,7 @@ flowchart LR
 | Group | What It Handles | Recommended Pick |
 |---|---|---|
 | **日常流媒体** | YouTube, X, GitHub, Steam Store/Community, general overseas sites | `WARP-AWG` (fastest) on PC/Mac/iOS; switch to `WARP-MASQUE-H2` if evening peak feels throttled; `CF-MEDIA` as fallback |
-| **AI-专线** | Gemini, AI Studio, Antigravity, ChatGPT, Claude, Cursor, etc. | Your dedicated AI node (`GCP-AI-SS`, emergency backup `TT`) |
+| **AI-专线** | Gemini, ChatGPT, Claude, Cursor, plus Google Search & account sign-in (YouTube videos and Drive downloads stay on the free fast tunnel) | Your dedicated AI node (`GCP-AI-SS`, emergency backup `TT`) |
 | **Discord** | Discord chat, voice, and media uploads | `WARP-AWG` or `WARP-MASQUE-H2` for smooth uploads and messaging |
 
 ## Quick Start

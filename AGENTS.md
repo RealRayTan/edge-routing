@@ -47,7 +47,8 @@
   - `clients/clash.yaml` 中的 `RULE-SET,cncidr,DIRECT,no-resolve` 禁止去掉 `,no-resolve`；
   - `scripts/generate_local_config.py` 与 `worker/` 必须原样透传 `node-profile.json` 中的 `transport.path`（如 `/proxyip=...`），禁止硬编码覆盖为 `/`；
   - `clients/clash.yaml` 保留对 YouTube（`googlevideo.com`、`youtube.com`）与 X/Twitter（`x.com`、`twitter.com`、`twimg.com`）的精准 UDP 443 阻断，兼容 `CF-MEDIA` 兜底且不误伤 Discord；
-  - 全平台配置当前已统一开启 `ipv6 = true`（`render-clash.ts`、`generate_local_config.py`、`clients/shadowrocket.conf`）以兼容 WireGuard / IPv6 隧道节点，节点级 DNS64 须隔离在节点内部 `remote-dns-resolve: true` + `dns: [...]` 中，避免污染全局国内 DNS。
+  - 全平台配置当前已统一开启 `ipv6 = true`（`render-clash.ts`、`generate_local_config.py`、`clients/shadowrocket.conf`）以兼容 WireGuard / IPv6 隧道节点，节点级 DNS64 须隔离在节点内部 `remote-dns-resolve: true` + `dns: [...]` 中，避免污染全局国内 DNS；
+  - **Google 生态按“大流量 vs 小流量”切分（禁止回退到逐条手补 Google AI 域名）**：`clients/clash.yaml` 与 `clients/shadowrocket.conf` 须保持 **YouTube / Google Drive / Photos / `dl.google.com` / `googleusercontent.com`（走 `日常流媒体`）与 Discord（含 GCS 附件，走 `Discord`）** 优先于整包 Google 规则；其余整包 Google 生态（`google.com` / `googleapis.com` / `gstatic.com` / `.goog` 等）与社区自动更新 AI 规则集（Clash 为 MetaCubeX `category-ai-!cn.yaml`，Shadowrocket 为 `AI.txt`）统一走 `AI-专线`，根治 Gemini `(1060)` 双出口会话分裂及 WARP 下 Google 搜索弹盾。
 
 ---
 
