@@ -565,7 +565,8 @@ describe("edge-routing subscription worker", () => {
     const yaml = await clashRes.text();
     expect(yaml).toContain("ipv6: true");
     expect(yaml).toContain('name: "WARP-AWG"');
-    expect(yaml).toContain("amnezia-wg-option: {jc: 5, jmin: 20, jmax: 60, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4, i1: \"<r 2><b 0x8180>\"}");
+    expect(yaml).toContain("amnezia-wg-option: {jc: 5, jmin: 20, jmax: 60, s1: 0, s2: 0, h1: 1, h2: 2, h3: 3, h4: 4}");
+    expect(yaml).not.toContain('i1: "<r 2><b 0x8180>"');
     expect(yaml).toContain('name: "WARP-MASQUE-H2"');
     expect(yaml).toContain("type: masque");
     expect(yaml).toContain("network: h2");

@@ -117,13 +117,14 @@ def render_extra_proxy(node):
         awg = node.get('amnezia_wg_option')
         awg_line = ""
         if isinstance(awg, dict):
-            i1_part = f", i1: {json.dumps(awg['i1'])}" if awg.get('i1') else ""
+            # Omit AWG v1.5 `i1` in Mihomo: amneziawg-go sending fake DNS `i1` to WARP UDP 2408 triggers
+            # ICMP connection refused / handshake timeout, while standard jc/jmin/jmax junk packets succeed.
             awg_line = (
                 f"\n    amnezia-wg-option: {{jc: {int(awg.get('jc', 4))}, "
                 f"jmin: {int(awg.get('jmin', 10))}, jmax: {int(awg.get('jmax', 50))}, "
                 f"s1: {int(awg.get('s1', 0))}, s2: {int(awg.get('s2', 0))}, "
                 f"h1: {int(awg.get('h1', 1))}, h2: {int(awg.get('h2', 2))}, "
-                f"h3: {int(awg.get('h3', 3))}, h4: {int(awg.get('h4', 4))}{i1_part}}}"
+                f"h3: {int(awg.get('h3', 3))}, h4: {int(awg.get('h4', 4))}}}"
             )
         dns_list = node.get('dns')
         dns_items = dns_list if isinstance(dns_list, list) and dns_list else ['1.1.1.1', '8.8.8.8']

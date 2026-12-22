@@ -55,8 +55,10 @@ function renderExtraProxy(node: ExtraNodeConfig): string {
       .map((item) => yamlQuote(item))
       .join(", ");
     const awg = node.amnezia_wg_option;
+    // Omit AWG v1.5 `i1` in Mihomo: amneziawg-go sending fake DNS `i1` to WARP UDP 2408 triggers
+    // ICMP connection refused / handshake timeout, while standard jc/jmin/jmax junk packets succeed.
     const awgLine = awg
-      ? `\n    amnezia-wg-option: {jc: ${awg.jc}, jmin: ${awg.jmin}, jmax: ${awg.jmax}, s1: ${awg.s1}, s2: ${awg.s2}, h1: ${awg.h1}, h2: ${awg.h2}, h3: ${awg.h3}, h4: ${awg.h4}${awg.i1 ? `, i1: ${yamlQuote(awg.i1)}` : ""}}`
+      ? `\n    amnezia-wg-option: {jc: ${awg.jc}, jmin: ${awg.jmin}, jmax: ${awg.jmax}, s1: ${awg.s1}, s2: ${awg.s2}, h1: ${awg.h1}, h2: ${awg.h2}, h3: ${awg.h3}, h4: ${awg.h4}}`
       : "";
     const dnsList = node.dns && node.dns.length > 0 ? node.dns : ["1.1.1.1", "8.8.8.8"];
     const dnsLine = `\n    dns: [${dnsList.map((d) => yamlQuote(d)).join(", ")}]`;
