@@ -592,6 +592,7 @@ describe("edge-routing subscription worker", () => {
     const srLines = decodeBase64Utf8(await srRes.text()).split("\n");
     expect(srLines).toHaveLength(6);
     expect(srLines[1]).toMatch(/^wg:\/\/162\.159\.192\.1:2408\?.*obfs=amneziawg.*#WARP-AWG$/);
+    expect(decodeURIComponent(srLines[1])).toContain('"i1":"<r 2><b 0x8180>"');
     expect(srLines[2]).toMatch(/^masque:\/\/162\.159\.198\.2:443\?.*h2=1.*flag=CDN#WARP-MASQUE-H2$/);
     expect(srLines[3]).toMatch(/^masque:\/\/162\.159\.198\.1:443\?.*flag=CDN#WARP-MASQUE-H3$/);
     expect(srLines[3]).not.toContain("h2=1");

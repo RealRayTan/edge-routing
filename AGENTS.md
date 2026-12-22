@@ -10,7 +10,7 @@
 
 ## 2. 选点与分流铁律
 - **物理网卡实测，禁盲目横跳**：仅信物理网卡（`ping -b en0` / `curl --interface en0` / `setup_warp_and_route64.py --probe-warp`）与晚高峰复测，固化 1–2 个 0 丢包端点；禁用海外自动扫 IP 与 100+ 节点 `url-test`。勿仅因 ICMP ping 低而把 `ip.txt` 换 HKG。
-- **MASQUE SNI 禁区**：TCP 443 禁用 `consumer-masque.cloudflareclient.com`（会触发 SNI RST），须用非拦截 SNI（如 `www.temu.com`）。
+- **协议禁区**：MASQUE TCP 443 禁用 `consumer-masque.cloudflareclient.com`（会触发 SNI RST，须用如 `www.temu.com`）；Clash/Mihomo 渲染 WARP `amnezia-wg-option` 禁带 `i1`（会触发 `connection refused` 握手超时，仅保留 `jc/jmin/jmax`），Shadowrocket 端保持不变。
 - **极简 2 分组**：仅保留扁平 `select` 分组 `日常流媒体`（默认 `WARP-AWG`，备选 `CF-MEDIA`）与 `AI-专线`（默认 `GCP-AI-SS`）；不再拆独立 `Discord` 分组，不叠 `CF-FALLBACK` 嵌套，组名禁含 `/`，禁留不存在的节点槽位，勿将 X/Twitter 压到链式 `GCP-AI-SS`。
 - **节点职责隔离**：`MEDIA_NODES_JSON` 排在 `日常流媒体` 第一位；`AI_NODES_JSON` 进 `AI-专线`；`/shadowrocket?nodes=cf` 下发 `CF-MEDIA` + `MEDIA_NODES_JSON`（排除 `AI_NODES_JSON`，保护小火箭本地链式 `GCP-AI-SS`）。
 - **Google 与 AI 通用分流**：YouTube / Drive / Photos / `dl.google.com` / `googleusercontent.com` 与 Discord GCS 附件（`discord-attachments-uploads-prd.storage.googleapis.com`）须优先于整包 Google 走 `日常流媒体`；其余 Google 生态 + 社区自动更新 AI 规则集（Clash：`category-ai-!cn.yaml`；小火箭：`AI.txt`）统一走 `AI-专线`，禁止回退逐条手补。
