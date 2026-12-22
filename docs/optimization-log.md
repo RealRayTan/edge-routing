@@ -33,7 +33,7 @@
 - **`AI-专线` 前置链式升级（2026-12-22）**：
   - 将 `GCP-AI-SS` 的前置链式代理从旧 `CF-MEDIA`（TCP+WS+TLS，叠加内层 SS 存在 TCP-over-TCP 抖动与 EdgeTunnel 延迟）切换至 `WARP-AWG`（TCP-over-UDP 消除双重拥塞控制，同时保留独立 GCP 落地 IP 纯净度）：
     - 小火箭端本地 `GCP-AI-SS`「代理通过」实测改绑 `WARP-AWG` 通过；
-    - Clash / Mihomo 端 `.work/ai-node.json` 将 `dialer_proxy` 设为策略组 `日常流媒体`，平时默认跟随 `WARP-AWG` 提速，若遇极端 UDP 异常在 `日常流媒体` 切回 `CF-MEDIA` 时 `AI-专线` 前置亦同步自动兜底。
+    - Clash / Mihomo 端 `.work/ai-node.json` 将 `dialer_proxy` 设为纯 ASCII 节点名 `WARP-AWG`（原尝试设为中文策略组 `日常流媒体` 时 Windows 端更新报错，改为直指节点名 `WARP-AWG` 兼容所有客户端解析器；极端 UDP 异常时可在 `AI-专线` 手动切至 `日常流媒体 -> CF-MEDIA` 兜底）。
 
 ---
 
