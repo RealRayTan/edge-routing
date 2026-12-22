@@ -30,6 +30,10 @@
   - 22:00 晚高峰实测 `WARP-AWG`（`162.159.195.1:2408`）下载峰值达 **18 MB/s（~144 Mbps）**，Discord 聊天与图片秒加载（同时间旧 `CF-MEDIA` 测 `speed.cloudflare.com` 15 秒超时、`YouTube 204` 2360 ms）；
   - 实测发现 `WARP-MASQUE-H2` 在小火箭里外层连通有 248 ms 但内层无法正常打开 YouTube/Spotify，遂直接移除 `WARP-MASQUE-H2`；
   - 将 `WARP-AWG` 提升为 `日常流媒体` 默认首位，并因 `WARP-AWG` 不再受公共 `PROXYIP` 拥堵影响，**移除独立 `Discord` 分组收敛为极简 2 分组**（`日常流媒体` + `AI-专线`，仅保留 1 行 Discord GCS 附件归入 `日常流媒体` 避免消耗 AI 流量）。
+- **`AI-专线` 前置链式升级（2026-12-22）**：
+  - 将 `GCP-AI-SS` 的前置链式代理从旧 `CF-MEDIA`（TCP+WS+TLS，叠加内层 SS 存在 TCP-over-TCP 抖动与 EdgeTunnel 延迟）切换至 `WARP-AWG`（TCP-over-UDP 消除双重拥塞控制，同时保留独立 GCP 落地 IP 纯净度）：
+    - 小火箭端本地 `GCP-AI-SS`「代理通过」实测改绑 `WARP-AWG` 通过；
+    - Clash / Mihomo 端 `.work/ai-node.json` 将 `dialer_proxy` 设为策略组 `日常流媒体`，平时默认跟随 `WARP-AWG` 提速，若遇极端 UDP 异常在 `日常流媒体` 切回 `CF-MEDIA` 时 `AI-专线` 前置亦同步自动兜底。
 
 ---
 

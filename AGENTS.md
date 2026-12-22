@@ -5,8 +5,8 @@
 ## 1. 架构边界
 - **控制面与数据面分离**：`worker/`（`edge-routing-sub`）仅拼装订阅，不转发上网流量。
 - **免费日常主力（PC / Mac / iOS）**：CF 官方 WARP 通道（`MEDIA_NODES_JSON`：当前仅保留 `WARP-AWG` 混淆 UDP，晚高峰实测 18 MB/s），不经过 EdgeTunnel 与公共 `PROXYIP`。
-- **`CF-MEDIA`（电视与兜底）**：保留给 LG webOS 电视、`GCP-AI-SS` 前置链式与极端兜底；`ip.txt` 首行必须保持 `#CF-MEDIA`。
-- **`AI-专线` 与 `TT`**：当前由 `GCP-AI-SS` 承载（渲染层已支持 `ss`/`vless`/`wireguard`/`masque` 直连切换）；`TT` 仅限救急，严禁设为日常主力。
+- **`CF-MEDIA`（电视与兜底）**：保留给 LG webOS 电视与极端 UDP 异常兜底；`ip.txt` 首行必须保持 `#CF-MEDIA`。
+- **`AI-专线` 与 `TT`**：当前由 `GCP-AI-SS` 承载（Clash 端 `dialer-proxy: 日常流媒体` 默认走 `WARP-AWG` 消除 TCP-over-TCP 抖动、切 `CF-MEDIA` 自动兜底；小火箭本地「代理通过」绑 `WARP-AWG`；渲染层已支持 `ss`/`vless`/`wireguard`/`masque` 直连切换）；`TT` 仅限救急，严禁设为日常主力。
 
 ## 2. 选点与分流铁律
 - **物理网卡实测，禁盲目横跳**：仅信物理网卡（`ping -b en0` / `curl --interface en0` / `setup_warp_and_route64.py --probe-warp`）与晚高峰复测，固化 1–2 个 0 丢包端点；禁用海外自动扫 IP 与 100+ 节点 `url-test`。勿仅因 ICMP ping 低而把 `ip.txt` 换 HKG。

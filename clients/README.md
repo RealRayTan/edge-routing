@@ -10,7 +10,7 @@ https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowroc
 
 首页「全局路由」选择「配置」，节点则通过私有 Worker 节点订阅下发：
 - `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket`（下发全部节点：`CF-MEDIA`、`WARP-AWG` 及 `AI-专线` 节点）
-- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket?nodes=cf`（下发 `CF-MEDIA` + `WARP-AWG`，**不覆盖本地已手动绑定「代理通过 -> `CF-MEDIA`」的链式 `GCP-AI-SS`**；使用该模式时请留空订阅备注以保持 `CF-MEDIA` 原名）
+- `https://<your-sub-domain>/<SUB_TOKEN>/shadowrocket?nodes=cf`（下发 `CF-MEDIA` + `WARP-AWG`，**不覆盖本地已手动绑定「代理通过 -> `WARP-AWG`」的链式 `GCP-AI-SS`**；使用该模式时请留空订阅备注以保持 `WARP-AWG` / `CF-MEDIA` 原名）
 
 当前配置要点：
 - 已开启 `ipv6 = true`（`prefer-ipv6 = false`）以兼容 WireGuard / IPv6 隧道节点；保留 `block-quic = all-proxy` 与 `udp-policy-not-supported-behaviour = REJECT`。
