@@ -1,5 +1,5 @@
-# Clash Verge Rev / FlClash / Mihomo 全局扩展配置 (Merge)
-# 适用平台：Windows / macOS / Linux (Mihomo 内核)
+# Concord / Mihomo 全局分流规则配置
+# 适用平台：Windows (Concord 无头服务 + 极简托盘) / 兼容 Mihomo 内核
 
 proxy-groups:
   - name: 日常流媒体

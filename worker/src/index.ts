@@ -290,12 +290,6 @@ export default {
         case "switch":
           response = await handleSwitch(url, repo, branch, env);
           break;
-        case "singbox":
-          response = Response.json(
-            { error: "sing-box endpoint reserved for future use" },
-            { status: 501, headers: { "Cache-Control": "no-store" } },
-          );
-          break;
         default:
           logEvent("info", {
             event: "not_found",

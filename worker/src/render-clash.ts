@@ -132,7 +132,7 @@ function renderExtraProxy(node: ExtraNodeConfig): string {
 }
 
 /**
- * Render a complete Mihomo / Murge YAML profile matching scripts/generate_local_config.py.
+ * Render a complete Concord / Mihomo YAML profile matching scripts/generate_local_config.py.
  */
 export function renderClashConfig(params: {
   entrances?: EntranceNode[];
@@ -201,7 +201,7 @@ export function renderClashConfig(params: {
   const aiProxyYaml = aiNodes.map((ai) => renderExtraProxy(ai)).join("");
   const extraFakeIpLine = entryDomain ? `\n    - ${yamlQuote(entryDomain)}` : "";
 
-  const proxyEntry = `# Murge / Mihomo / FlClash 统一订阅配置 (由 CF Worker 动态生成)
+  const proxyEntry = `# Concord / Mihomo 统一订阅配置 (由 CF Worker 动态生成)
 port: 7890
 socks-port: 7891
 mixed-port: 7892

@@ -1,0 +1,21 @@
+# Local Windows overlay appended to the fetched /<TOKEN>/clash subscription.
+# Copy to D:\Concord\local-overlay.yaml (never commit real secrets to Git).
+
+external-controller: 127.0.0.1:9090
+secret: "CHANGE_ME_LOCAL_SECRET"
+external-ui: ui
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+tun:
+  enable: true
+  device: ConcordTUN
+  stack: mixed
+  auto-route: true
+  auto-detect-interface: true
+  strict-route: true
+  dns-hijack:
+    - "any:53"
+    - "tcp://any:53"

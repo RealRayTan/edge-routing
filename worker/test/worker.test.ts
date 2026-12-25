@@ -370,11 +370,6 @@ describe("edge-routing subscription worker", () => {
     expect(bodyText).not.toContain(SAMPLE_SS_AI.password);
   });
 
-  it("returns 501 for reserved /singbox endpoint", async () => {
-    const res = await callWorker(`/${TEST_TOKEN}/singbox`);
-    expect(res.status).toBe(501);
-  });
-
   it("returns 502 when upstream GitHub returns 500 or malformed clash.yaml", async () => {
     mockGitHubFetch({ clashStatus: 500, clashBody: "boom" });
     const errRes = await callWorker(`/${TEST_TOKEN}/clash`);

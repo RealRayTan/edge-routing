@@ -21,7 +21,9 @@ https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowroc
 
 ---
 
-## 2. 桌面客户端（Windows Murge / Clash Verge Rev / FlClash）
+## 2. Windows 桌面端（Concord 无头服务 + Rust 极简托盘，兼容 Mihomo）
+
+推荐使用 Rust 代理内核 **Concord** 无 GUI 托管方案（见 [windows-concord/README.md](windows-concord/README.md)），直接复用 `/<SUB_TOKEN>/clash` 订阅，开机零 WebView2 / Node.js 占用。
 
 ### CF Worker 统一订阅模式（推荐）
 Worker（`edge-routing-sub`）仅作控制面配置渲染，**不转发任何上网流量**。将 `.work/` 凭据同步至 Cloudflare Worker Encrypted Secrets 后即可全端直连更新：
@@ -38,7 +40,7 @@ python3 scripts/sync_worker_secrets.py
 cd worker && npm run deploy
 ```
 
-- **Murge / Mihomo 完整订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/clash`
+- **Concord / Mihomo 完整订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/clash`
 - **脱敏自检**：`https://<your-sub-domain>/<SUB_TOKEN>/health`
 - **可选灰云 DNS 动态入口**：配置 `.work/dns-switch.json` 后，`/clash`、`/shadowrocket` 与本地生成器会自动将 `CF-MEDIA` 渲染为单入口动态域名（`TTL = 60s`），并支持 Cron 自动切换及 `/<SUB_TOKEN>/switch?mode=fast|stable` 一键救急。
 
