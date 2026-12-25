@@ -7,12 +7,13 @@ Minimal dual-track home routing setup for Windows (Concord), macOS/iOS (Shadowro
 ```mermaid
 flowchart LR
     dev["Windows (Concord) / Mac & iOS (Shadowrocket)"]
-    tv["LG TV"]
+    tv["LG TV (Built-in Mihomo 64-bit)"]
 
     dev -->|"YouTube / X / Discord"| warp["WARP-AWG Primary / CF-MEDIA Fallback"]
     dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI-SS)"]
     dev -->|"Direct / Apple / Steam CDN"| direct["Direct Broadband"]
-    tv -->|"4K Streaming"| cf["CF-MEDIA"]
+    tv -->|"4K Streaming"| warp
+    tv -->|"Direct / LAN Plex"| direct
 ```
 
 ## Preview (Windows Concord + Zashboard)
@@ -46,7 +47,7 @@ Windows runs the headless Rust core **[Concord](https://github.com/concord-net/c
    - **macOS / iOS (Shadowrocket)**:
      - Nodes: `https://<domain>/<TOKEN>/shadowrocket` (append `?nodes=cf` to preserve local chained AI nodes)
      - Rules: `https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf`
-   - **LG TV**: uses line 1 (`#CF-MEDIA`) in `ip.txt`
+   - **LG TV (Built-in 64-bit Mihomo)**: run `python3 scripts/generate_local_config.py --tv` (`WARP-AWG` primary / `CF-MEDIA` fallback) and push via `clean-webos-launcher/tools/setup-vpn.py --config-only`; line 1 (`#CF-MEDIA`) in `ip.txt` remains as fallback
    - **Health check**: `https://<domain>/<TOKEN>/health` (sanitized, no secrets)
 
 ## Security & Verification

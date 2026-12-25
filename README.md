@@ -7,12 +7,13 @@
 ```mermaid
 flowchart LR
     dev["Windows (Concord) / Mac & iOS (小火箭)"]
-    tv["LG 电视"]
+    tv["LG 电视 (内置 Mihomo 64-bit)"]
 
     dev -->|"YouTube / X / Discord"| warp["WARP-AWG 主用 / CF-MEDIA 兜底"]
     dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI-SS)"]
     dev -->|"国内 / Apple / Steam 下载"| direct["宽带直连"]
-    tv -->|"4K 流媒体"| cf["CF-MEDIA"]
+    tv -->|"4K 流媒体"| warp
+    tv -->|"国内 / 局域网 Plex"| direct
 ```
 
 ## 界面预览（Windows Concord + Zashboard）
@@ -46,7 +47,7 @@ Windows 端采用 **Rust 代理内核 [Concord](https://github.com/concord-net/c
    - **iOS / Mac（Shadowrocket）**：
      - 节点订阅：`https://<域名>/<TOKEN>/shadowrocket`（保留本地链式 AI 节点加 `?nodes=cf`）
      - 规则配置：`https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf`
-   - **LG 电视**：沿用 `ip.txt` 首行 `#CF-MEDIA`
+   - **LG 电视（内置 64 位 Mihomo）**：运行 `python3 scripts/generate_local_config.py --tv` 生成精简配置（`WARP-AWG` 主用 / `CF-MEDIA` 兜底），经 `clean-webos-launcher/tools/setup-vpn.py --config-only` 推送热重载；`ip.txt` 首行仍保留 `#CF-MEDIA` 兜底
    - **状态自检**：`https://<域名>/<TOKEN>/health`（仅返回脱敏节点名）
 
 ## 安全与验证
