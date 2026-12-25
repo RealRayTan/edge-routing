@@ -393,5 +393,168 @@ proxy-groups:
     print(f"Generated {out_file} successfully with {target_desc}")
 
 
+def generate_tv(interface_name: str = 'wlan0', output_path: Path | None = None):
+    """Generate a lean LG webOS TV Mihomo profile (WARP-AWG primary + CF-MEDIA fallback)."""
+    ip_file = ROOT / 'ip.txt'
+    if not ip_file.exists():
+        raise RuntimeError("Missing ip.txt")
+    entrances = parse_entrance_ips(ip_file.read_text())
+    cf_entry = entrances[0]
+
+    work_dir = ROOT / '.work'
+    profile_file = work_dir / 'node-profile.json'
+    if not profile_file.exists():
+        raise RuntimeError("Missing .work/node-profile.json")
+    profile = json.loads(profile_file.read_text())
+
+    tv_template_file = ROOT / 'clients' / 'tv-clash.yaml'
+    if not tv_template_file.exists():
+        raise RuntimeError("Missing clients/tv-clash.yaml")
+    tv_template = tv_template_file.read_text()
+
+    host = (profile.get('transport', {}).get('headers', {}).get('Host') or
+            profile.get('tls', {}).get('server_name', 'edgetunnel-trial.pages.dev'))
+    ws_path = profile.get('transport', {}).get('path') or '/'
+    sni = profile.get('tls', {}).get('server_name') or host
+    uuid = profile.get('uuid', '')
+
+    cf_proxy_yaml = f"""  - name: {json.dumps(cf_entry['name'])}
+    type: vless
+    server: {cf_entry['ip']}
+    port: {cf_entry['port']}
+    uuid: {uuid}
+    network: ws
+    tls: true
+    udp: false
+    servername: {sni}
+    client-fingerprint: chrome
+    ws-opts:
+      path: {json.dumps(ws_path)}
+      headers:
+        Host: {json.dumps(host)}
+"""
+
+    media_proxy_blocks = []
+    media_quoted_names = []
+    media_file = work_dir / 'media-nodes.json'
+    if media_file.exists():
+        raw_media = json.loads(media_file.read_text())
+        media_items = raw_media if isinstance(raw_media, list) else [raw_media]
+        media_quoted_names = [json.dumps(item.get("name", "WARP-AWG")) for item in media_items]
+        media_proxy_blocks = [render_extra_proxy(item) for item in media_items]
+
+    media_proxy_yaml = "".join(media_proxy_blocks)
+    tv_group_proxies = media_quoted_names + [json.dumps(cf_entry['name']), "DIRECT"]
+    tv_group_lines = "\n".join(f"      - {item}" for item in tv_group_proxies)
+
+    idx = tv_template.find('rule-providers:')
+    if idx == -1:
+        raise RuntimeError("Could not find rule-providers in tv-clash.yaml")
+    rules_and_providers = tv_template[idx:]
+
+    tv_header = f"""# LG webOS TV Mihomo 本地精简配置 (由笔记本生成并推送，绝不提交至公开仓库)
+mixed-port: 0
+socks-port: 10801
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: true
+unified-delay: true
+tcp-concurrent: true
+find-process-mode: off
+geodata-mode: false
+interface-name: {interface_name}
+external-controller-unix: /tmp/tv-vpn/ctrl.sock
+
+profile:
+  store-selected: true
+  store-fake-ip: false
+
+tun:
+  enable: true
+  device: tvvpn0
+  stack: system
+  auto-route: false
+  auto-detect-interface: false
+  mtu: 1280
+  file-descriptor: 3
+  inet6-address: []
+  dns-hijack:
+    - any:53
+
+sniffer:
+  enable: true
+  force-dns-mapping: true
+  parse-pure-ip: true
+  sniff:
+    HTTP:
+      ports: [80, 8080-8880]
+      override-destination: true
+    TLS:
+      ports: [443, 8443]
+      override-destination: true
+  skip-domain:
+    - "Mijia Cloud"
+    - "+.push.apple.com"
+
+dns:
+  enable: true
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "*.arpa"
+    - "time.*.com"
+    - "time.*.gov"
+    - "time.*.edu.cn"
+    - "time.*.apple.com"
+    - "ntp.*.com"
+    - "*.ntp.org.cn"
+    - "+.pool.ntp.org"
+    - "+.lge.com"
+    - "+.lgtvsdp.com"
+    - "+.lgsmartad.com"
+    - "+.lgtvcommon.com"
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  direct-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+
+proxies:
+{media_proxy_yaml}{cf_proxy_yaml}
+proxy-groups:
+  - name: "TV-PROXY"
+    type: select
+    proxies:
+{tv_group_lines}
+"""
+
+    full_config = tv_header + "\n" + rules_and_providers
+    out_file = Path(output_path) if output_path else (ROOT / 'clients' / 'tv.local.yaml')
+    out_file.write_text(full_config)
+    os.chmod(out_file, 0o600)
+    print(f"Generated TV profile {out_file} successfully (CF-MEDIA IP: {cf_entry['ip']})")
+    return out_file
+
+
 if __name__ == '__main__':
-    generate()
+    import argparse
+    parser = argparse.ArgumentParser(description='Generate local Mihomo/FlClash/TV profiles.')
+    parser.add_argument('--tv', action='store_true', help='Generate lean LG webOS TV Mihomo profile (clients/tv.local.yaml)')
+    parser.add_argument('--interface', default='wlan0', help='Physical interface name for TV profile (default: wlan0)')
+    parser.add_argument('--out', default='', help='Optional custom output path for --tv')
+    args = parser.parse_args()
+    if args.tv:
+        generate_tv(interface_name=args.interface, output_path=Path(args.out) if args.out else None)
+    else:
+        generate()

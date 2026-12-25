@@ -1,0 +1,67 @@
+# LG webOS TV 精简分流模板 (Mihomo arm64 内核)
+# 仅保留单个轻量 IP CIDR 规则集与常用国内直连域名，严控电视内存占用
+
+proxy-groups:
+  - name: TV-PROXY
+    type: select
+    include-all: true
+
+rule-providers:
+  cncidr:
+    type: http
+    behavior: ipcidr
+    url: "https://fastly.jsdelivr.net/gh/Loyalsoldier/clash-rules@release/cncidr.txt"
+    path: ./ruleset/loyalsoldier/cncidr.yaml
+    interval: 86400
+
+rules:
+  # 针对 YouTube 阻止 QUIC (UDP 443)，强制走高速 TCP (HTTP/2)
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,googlevideo.com)),REJECT
+  - AND,((NETWORK,udp),(DST-PORT,443),(DOMAIN-SUFFIX,youtube.com)),REJECT
+
+  # 局域网与私网直连（确保 Plex / Kodi / SMB / SSH 不经代理）
+  - IP-CIDR,127.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - IP-CIDR,172.16.0.0/12,DIRECT,no-resolve
+  - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
+  - IP-CIDR,169.254.0.0/16,DIRECT,no-resolve
+
+  # 常见国内流媒体、CDN、Apple 与 LG webOS 系统服务直连
+  - DOMAIN-SUFFIX,bilibili.com,DIRECT
+  - DOMAIN-SUFFIX,bilivideo.com,DIRECT
+  - DOMAIN-SUFFIX,bilivideo.cn,DIRECT
+  - DOMAIN-SUFFIX,biliapi.net,DIRECT
+  - DOMAIN-SUFFIX,biliapi.com,DIRECT
+  - DOMAIN-SUFFIX,hdslb.com,DIRECT
+  - DOMAIN-SUFFIX,acgvideo.com,DIRECT
+  - DOMAIN-SUFFIX,qq.com,DIRECT
+  - DOMAIN-SUFFIX,iqiyi.com,DIRECT
+  - DOMAIN-SUFFIX,qiyi.com,DIRECT
+  - DOMAIN-SUFFIX,youku.com,DIRECT
+  - DOMAIN-SUFFIX,mgtv.com,DIRECT
+  - DOMAIN-SUFFIX,163.com,DIRECT
+  - DOMAIN-SUFFIX,baidu.com,DIRECT
+  - DOMAIN-SUFFIX,taobao.com,DIRECT
+  - DOMAIN-SUFFIX,alipay.com,DIRECT
+  - DOMAIN-SUFFIX,jd.com,DIRECT
+  - DOMAIN-SUFFIX,douyin.com,DIRECT
+  - DOMAIN-SUFFIX,kuaishou.com,DIRECT
+  - DOMAIN-SUFFIX,xiaohongshu.com,DIRECT
+  - DOMAIN-SUFFIX,alicdn.com,DIRECT
+  - DOMAIN-SUFFIX,qpic.cn,DIRECT
+  - DOMAIN-SUFFIX,tencent-cloud.net,DIRECT
+  - DOMAIN-SUFFIX,myqcloud.com,DIRECT
+  - DOMAIN-SUFFIX,apple.com,DIRECT
+  - DOMAIN-SUFFIX,icloud.com,DIRECT
+  - DOMAIN-SUFFIX,mzstatic.com,DIRECT
+  - DOMAIN-SUFFIX,lge.com,DIRECT
+  - DOMAIN-SUFFIX,lgtvsdp.com,DIRECT
+  - DOMAIN-SUFFIX,lgsmartad.com,DIRECT
+  - DOMAIN-SUFFIX,lgtvcommon.com,DIRECT
+  - DOMAIN-SUFFIX,cn,DIRECT
+
+  # 中国大陆 IP CIDR 直连（严禁去除 no-resolve）
+  - RULE-SET,cncidr,DIRECT,no-resolve
+
+  # 其余海外流媒体与元数据默认走 TV-PROXY（WARP-AWG 主用 / CF-MEDIA 兜底）
+  - MATCH,TV-PROXY

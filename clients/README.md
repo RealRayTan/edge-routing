@@ -53,6 +53,7 @@ cd worker && npm run deploy
 
 ---
 
-## 3. LG webOS 电视（Alcyone）
+## 3. LG webOS 电视（内置 Mihomo 64-bit / Alcyone 兼容）
 
-`ip.txt` 首行固定保留 `104.16.39.201:443#CF-MEDIA`，保障电视端 Alcyone 零改动开箱即用。
+- **推荐（`clean-webos-launcher` 1.8.0+ 内置 64 位 Mihomo）**：本仓库提供极简规则模板 `clients/tv-clash.yaml`（单组 `TV-PROXY`：`WARP-AWG` 主用、`CF-MEDIA` 兜底、`DIRECT` 直连，仅挂载轻量 `cncidr` 规则集），运行 `python3 scripts/generate_local_config.py --tv` 生成 `clients/tv.local.yaml`，再由 `clean-webos-launcher/tools/setup-vpn.py --config-only` 从笔记本校验并原子推送热重载（电视不存订阅 URL）。
+- **兼容兜底**：`ip.txt` 首行固定保留 `104.16.39.201:443#CF-MEDIA`，保障兼容模式开箱即用。

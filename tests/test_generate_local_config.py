@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
-from scripts.generate_local_config import generate
+from scripts.generate_local_config import generate, generate_tv
 
 
 class GenerateLocalConfigTests(unittest.TestCase):
@@ -296,3 +296,74 @@ class GenerateLocalConfigTests(unittest.TestCase):
             self.assertIn('"ROUTE64-AI"', ai_section)
             self.assertNotIn('"WARP-AWG"', ai_section)
             self.assertNotIn('  - name: Discord', content)
+
+    def test_generates_lean_tv_profile_for_webos_mihomo(self):
+        with TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            (temp_path / 'ip.txt').write_text('104.16.39.201:443#CF-MEDIA\n')
+            work_dir = temp_path / '.work'
+            work_dir.mkdir()
+            (work_dir / 'node-profile.json').write_text(json.dumps({
+                'type': 'vless',
+                'uuid': 'test-uuid-1234',
+                'server_port': 443,
+                'tls': {'enabled': True, 'server_name': 'test.pages.dev'},
+                'transport': {'type': 'ws', 'path': '/proxyip=1.2.3.4:443', 'headers': {'Host': 'test.pages.dev'}}
+            }))
+            (work_dir / 'media-nodes.json').write_text(json.dumps([
+                {
+                    'name': 'WARP-AWG',
+                    'type': 'wireguard',
+                    'server': '162.159.195.1',
+                    'port': 2408,
+                    'private_key': 'wg-priv-key==',
+                    'public_key': 'wg-pub-key==',
+                    'ip': '172.16.0.2',
+                    'ipv6': '2606:4700:110::2/128',
+                    'mtu': 1280,
+                    'dns': ['1.1.1.1', '8.8.8.8'],
+                    'amnezia_wg_option': {
+                        'jc': 4, 'jmin': 10, 'jmax': 50,
+                        's1': 0, 's2': 0, 'h1': 1, 'h2': 2, 'h3': 3, 'h4': 4,
+                        'i1': '<r 2><b 0x8180>',
+                    },
+                },
+            ]))
+            (work_dir / 'ai-node.json').write_text(json.dumps([
+                {
+                    'name': 'GCP-AI-SS',
+                    'type': 'ss',
+                    'server': '198.51.100.10',
+                    'port': 8443,
+                    'cipher': 'aes-256-gcm',
+                    'password': 'secret-ss-password',
+                },
+            ]))
+            clients_dir = temp_path / 'clients'
+            clients_dir.mkdir()
+            (clients_dir / 'tv-clash.yaml').write_text(
+                'rule-providers:\n  cncidr:\n    type: http\nrules:\n  - RULE-SET,cncidr,DIRECT,no-resolve\n  - MATCH,TV-PROXY\n'
+            )
+
+            with patch('scripts.generate_local_config.ROOT', temp_path):
+                out_file = generate_tv(interface_name='wlan0')
+
+            self.assertEqual(out_file, clients_dir / 'tv.local.yaml')
+            content = out_file.read_text()
+            self.assertIn('socks-port: 10801', content)
+            self.assertIn('find-process-mode: off', content)
+            self.assertIn('file-descriptor: 3', content)
+            self.assertIn('mtu: 1280', content)
+            self.assertIn('inet6-address: []', content)
+            self.assertIn('auto-route: false', content)
+            self.assertIn('external-controller-unix: /tmp/tv-vpn/ctrl.sock', content)
+            self.assertIn('name: "WARP-AWG"', content)
+            self.assertIn('name: "CF-MEDIA"', content)
+            self.assertIn('path: "/proxyip=1.2.3.4:443"', content)
+            self.assertNotIn('i1:', content)
+            self.assertNotIn('GCP-AI-SS', content)
+            self.assertNotIn('AI-专线', content)
+            self.assertNotIn('NETFLIX', content)
+            tv_group = content.split('  - name: "TV-PROXY"', 1)[1].split('rule-providers:', 1)[0]
+            self.assertLess(tv_group.index('"WARP-AWG"'), tv_group.index('"CF-MEDIA"'))
+            self.assertIn('RULE-SET,cncidr,DIRECT,no-resolve', content)
