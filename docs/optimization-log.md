@@ -6,6 +6,29 @@
 
 ---
 
+## 阶段 7（2026-12-25）：Windows 端去 Electron 化，迁移至无头 Rust 内核 `Concord` + 纯 Rust 4K 托盘
+
+- **关键提交**：`4a45e19`
+- **背景与动因**：
+  - 原 Windows 客户端 `Murge`（内置 `mihomo` + WebView2 UI + Sub-Store `node.exe` + `tun-service`）实测常驻 **5 个进程、316.4 MB 内存**，且在系统开机审计中带来显著的 WebView2 启动拖尾。
+  - 评估了 `sing-box`（官方原版拒绝合入 `AmneziaWG`，需维护额外渲染器与非官方分支）、纯 `mihomo` 服务（零改动但内核仍占 ~200 MB）与 Rust 代理内核 **[Concord](https://github.com/concord-net/concord)** 后，选定 **Concord**：原生直接消费现有 `/<TOKEN>/clash` YAML 与 `WARP-AWG`（`concord -t` 校验 `{"warnings":[]}`），无 GC、自带 Rust TUN 与 Clash REST API。
+- **落地改动**：
+  - 新增零密钥托管目录 [clients/windows-concord/](../clients/windows-concord/README.md)：
+    - `concord-service.ps1`：以 `NT AUTHORITY\SYSTEM` 开机计划任务裸跑 `concord.exe`（零第三方服务壳，无 UAC 弹窗）；
+    - `update-sub.ps1`：拉取 `/<TOKEN>/clash` → 自动拼接本地 `TUN` + `zashboard` 覆盖块 → `concord -t` 预检通过后原子替换并热重载；
+    - `tray/`（`concord-tray.exe`，单文件 `555 KB`）：纯 Rust Win32 托盘，启用 `PerMonitorV2` 4K 高分屏 DPI 感知与 8×8 SDF 抗锯齿矢量图标（暖宣纸圆角底 + 陶土红 `C`），左键免密直开本地离线 `zashboard`（`127.0.0.1:9090/ui/`），右键直接切 `日常流媒体` / `AI-专线` 节点、更新订阅及启停服务。
+  - 彻底卸载 `Murge` 并删除 `ProxyDesktopTun` 服务；移除 Worker 中未启用的 `/singbox` 501 占位并同步部署线上 `edge-routing-sub`（保留全部 Encrypted Secrets）；精简中英文 `README` 并补充脱敏界面截图。
+- **实测对比（Windows 11，同配置 `WARP-AWG` + `GCP-AI-SS`）**：
+
+  | 方案 | 常驻进程数 | 常驻内存（WorkingSet） | 内核/托盘细节 |
+  |---|---:|---:|---|
+  | 迁移前（`Murge`） | 5 进程 | 316.4 MB | `murge` 37.5 MB + `WebView2` 37.8 MB + `node` 20.3 MB + `tun-service` 20.7 MB + `mihomo` 200.1 MB |
+  | **迁移后（`Concord` + Rust 托盘）** | **2 进程** | **~45 MB**（内核面板读数 `~28–30 MiB`） | `concord.exe` ~30 MB + `concord-tray.exe` ~15 MB（Private `2.5 MB`），0 WebView2 / 0 Node |
+
+  - 连通性复测：YouTube 204（`WARP-AWG`）`0.93s`、Google 204（`AI-专线`）`1.30s`、Baidu（`DIRECT`）`79 ms`。
+
+---
+
 ## 阶段 6（2026-12-21）：突破 EdgeTunnel 瓶颈，引入 WARP 原生通道（`WARP-AWG` + `WARP-MASQUE-H2`）
 
 - **关键提交**：`f59286e`、`712604b`、`5191358`、`23232a9`、`8c91b6d`、`62fc1a8`
