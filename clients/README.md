@@ -42,7 +42,7 @@ cd worker && npm run deploy
 
 - **Concord / Mihomo 完整订阅**：`https://<your-sub-domain>/<SUB_TOKEN>/clash`
 - **脱敏自检**：`https://<your-sub-domain>/<SUB_TOKEN>/health`
-- **可选灰云 DNS 动态入口**：配置 `.work/dns-switch.json` 后，`/clash`、`/shadowrocket` 与本地生成器会自动将 `CF-MEDIA` 渲染为单入口动态域名（`TTL = 60s`），并支持 Cron 自动切换及 `/<SUB_TOKEN>/switch?mode=fast|stable` 一键救急。
+- **`CF-MEDIA` 直连入口**：直接读取公开仓库 `ip.txt` 首行（`104.16.39.201:443#CF-MEDIA`），不再经过多余的灰云 DNS 定时切换层。
 
 ### Merge 覆写 / 本地离线兜底模式
 - **Merge 覆写（仅规则）**：

@@ -203,18 +203,6 @@ def render_extra_proxy(node):
 render_ai_proxy = render_extra_proxy
 
 
-def load_entry_domain(work_dir: Path) -> str:
-    """Load optional dynamic entry_domain from .work/dns-switch.json if configured."""
-    dns_file = work_dir / 'dns-switch.json'
-    if not dns_file.exists():
-        return ''
-    data = json.loads(dns_file.read_text())
-    if not isinstance(data, dict):
-        return ''
-    domain = data.get('entry_domain', '')
-    return domain.strip() if isinstance(domain, str) else ''
-
-
 def generate():
     ip_file = ROOT / 'ip.txt'
     if not ip_file.exists():
@@ -227,13 +215,7 @@ def generate():
         raise RuntimeError("Missing .work/node-profile.json")
     profile = json.loads(profile_file.read_text())
 
-    entry_domain = load_entry_domain(work_dir)
-    effective_entrances = (
-        [{'ip': entry_domain, 'port': entrances[0]['port'], 'name': entrances[0]['name']}]
-        if entry_domain
-        else entrances
-    )
-    entrance_label = entry_domain or entrances[0]['ip']
+    entrance_label = entrances[0]['ip']
 
     clash_template = (ROOT / 'clients' / 'clash.yaml').read_text()
 
@@ -258,7 +240,7 @@ def generate():
       path: {json.dumps(ws_path)}
       headers:
         Host: {json.dumps(host)}"""
-        for entry in effective_entrances
+        for entry in entrances
     )
 
     media_proxy_blocks = []
@@ -284,10 +266,9 @@ def generate():
     ai_proxy_yaml = "".join(ai_proxy_blocks)
     ai_group_lines = "\n".join(f"      - {item}" for item in ai_group_proxies)
 
-    entrance_quoted_names = [json.dumps(entry['name']) for entry in effective_entrances]
+    entrance_quoted_names = [json.dumps(entry['name']) for entry in entrances]
     media_group_proxies = media_quoted_names + entrance_quoted_names + ["DIRECT"]
     media_group_lines = "\n".join(f"      - {item}" for item in media_group_proxies)
-    extra_fake_ip_line = f"\n    - {json.dumps(entry_domain)}" if entry_domain else ""
 
     proxy_entry = f"""# FlClash / Mihomo 本地完整独立配置 (已内置当前优选节点，绝不提交至公开仓库)
 port: 7890
@@ -351,7 +332,7 @@ dns:
     - "steampipe.steamcontent.tnkjmec.com"
     - "dns.alidns.com"
     - "doh.pub"
-    - "dot.pub"{extra_fake_ip_line}
+    - "dot.pub"
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -389,8 +370,7 @@ proxy-groups:
 
     out_file = ROOT / 'clients' / 'flclash.local.yaml'
     out_file.write_text(full_config)
-    target_desc = "dynamic entry domain" if entry_domain else f"entrance {entrance_label}"
-    print(f"Generated {out_file} successfully with {target_desc}")
+    print(f"Generated {out_file} successfully with entrance {entrance_label}")
 
 
 def generate_tv(interface_name: str = 'wlan0', output_path: Path | None = None):

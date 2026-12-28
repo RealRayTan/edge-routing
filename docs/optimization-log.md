@@ -17,6 +17,7 @@
   - **GCP 防火墙与服务端加固**：先禁用旧 SS 端口入站防火墙规则（`--disabled`），再 Stop → Start `us-west1-a` 实例换取新临时外网 IP；物理网卡 `en0` 实测新 IP 25 包 ICMP **0.0% 丢包**（均值 `220.5 ms`，最低 `202.6 ms`）。
   - **切换纯直连 `VLESS-Reality 443`**：在 GCP 端 `sing-box 1.14.6`（内核已启用 `bbr + fq`）中彻底移除旧 `8443` Shadowsocks 入站，仅保留 TCP 443 `VLESS-Reality`（`xtls-rprx-vision`，伪装 `www.microsoft.com:443`），轮换全新 UUID、x25519 密钥对与 `short_id`；同步在 `sing-box` 路由层新增规则 `reject` `169.254.169.254/32` 与 `metadata.google.internal`，杜绝客户端通过代理误触发 GCE Metadata（曾导致本机 `gcloud` 误判处于 GCE 环境）。
   - **全平台同步**：更新 `.work/ai-node.json` 为直连 `GCP-AI`（`type: "vless"`，移除 `dialer_proxy`），更新 `clients/shadowrocket.conf` `AI-专线` 槽位为 `GCP-AI` 并同步 Worker Secrets；全平台（Windows `Concord`、Mac/iOS `Shadowrocket`）无需再手动配置链式代理，小火箭直接订阅 `/shadowrocket` 即可全量下发。
+  - **历史包袱清理（保留 `CF-MEDIA` 做 TCP 443 冷备）**：鉴于商业 Wi-Fi 偶发封禁全部非 53 UDP，继续保留零成本 `CF-MEDIA` 作为 LG 电视与禁 UDP 网络的 TCP 443 备胎，但彻底移除自阶段 5 以来在单行 `ip.txt` 下持续空跑的灰云 DNS 切换与 Cron 子系统（删除 `worker/src/dns-switch.ts`、`triggers.crons`、`/switch` 端点与线上 `DNS_SWITCH_JSON` Secret，让 `CF-MEDIA` 直连 `104.16.39.201:443` 省一次 DNS 查询与一枚 DNS Edit Token）；同步清理本地废弃残留文件（`.work/ai-node-ss.json`、`.work/dns-switch.json`、`clients/gcp-ai-ss.png`）。
 - **实测对比（`en0` 物理直连实测 `GCP-AI` vs 迁移前链式 `WARP-AWG -> GCP-AI-SS`）**：
 
   | 指标 | 迁移前（`WARP-AWG -> GCP-AI-SS` 链式） | **迁移后（`GCP-AI` 直连 `VLESS-Reality 443`）** | 变化 |

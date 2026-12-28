@@ -138,7 +138,6 @@ export function renderClashConfig(params: {
   entrances?: EntranceNode[];
   ip?: string;
   port?: number;
-  entryDomain?: string;
   nodeProfile: NodeProfile;
   aiNodes: ExtraNodeConfig[];
   mediaNodes?: ExtraNodeConfig[];
@@ -150,10 +149,6 @@ export function renderClashConfig(params: {
     params.entrances && params.entrances.length > 0
       ? params.entrances
       : [{ ip: params.ip ?? "", port: params.port ?? 443, name: "CF-MEDIA" }];
-  const entryDomain = params.entryDomain?.trim();
-  const effectiveEntrances: EntranceNode[] = entryDomain
-    ? [{ ip: entryDomain, port: entrances[0].port, name: entrances[0].name }]
-    : entrances;
 
   const idx = clashTemplate.indexOf("rule-providers:");
   if (idx === -1) {
@@ -169,7 +164,7 @@ export function renderClashConfig(params: {
   const sni = nodeProfile.tls?.server_name || host;
   const uuid = nodeProfile.uuid;
 
-  const cfProxyYaml = effectiveEntrances
+  const cfProxyYaml = entrances
     .map(
       (entry) => `  - name: ${yamlQuote(entry.name)}
     type: vless
@@ -193,13 +188,12 @@ export function renderClashConfig(params: {
   const aiGroupProxies = [...aiQuotedNames, yamlQuote("日常流媒体"), "DIRECT"];
   const aiGroupLines = aiGroupProxies.map((item) => `      - ${item}`).join("\n");
 
-  const entranceQuotedNames = effectiveEntrances.map((entry) => yamlQuote(entry.name));
+  const entranceQuotedNames = entrances.map((entry) => yamlQuote(entry.name));
   const mediaGroupProxies = [...mediaQuotedNames, ...entranceQuotedNames, "DIRECT"];
   const mediaGroupLines = mediaGroupProxies.map((item) => `      - ${item}`).join("\n");
 
   const mediaProxyYaml = mediaNodes.map((node) => renderExtraProxy(node)).join("");
   const aiProxyYaml = aiNodes.map((ai) => renderExtraProxy(ai)).join("");
-  const extraFakeIpLine = entryDomain ? `\n    - ${yamlQuote(entryDomain)}` : "";
 
   const proxyEntry = `# Concord / Mihomo 统一订阅配置 (由 CF Worker 动态生成)
 port: 7890
@@ -263,7 +257,7 @@ dns:
     - "steampipe.steamcontent.tnkjmec.com"
     - "dns.alidns.com"
     - "doh.pub"
-    - "dot.pub"${extraFakeIpLine}
+    - "dot.pub"
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29

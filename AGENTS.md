@@ -23,7 +23,7 @@
 
 ## 4. 安全脱敏与发布检查
 - **严格脱敏**：严禁将 `.work/` 内任何私密域名、个人 VPS IP、`PROXYIP`、UUID、密钥、密码、ID、邮箱或 `SUB_TOKEN` 写入仓库、测试、提交日志或终端回显；严禁提交 `.work/`、`clients/*.local.yaml`、`clients/*.png`、`worker/.dev.vars`。
-- **Worker 约束**：Cloudflare Cron 周几须用 `MON-FRI` / `SAT,SUN`（不支持 `6,0`）；API 直传脚本须保留 `keep_bindings: ["secret_text"]`。
+- **Worker 约束**：仅保留只读订阅渲染（`/clash`、`/shadowrocket`、`/sub`、`/health`），不再维护灰云 DNS 切换 Cron；API 直传脚本须保留 `keep_bindings: ["secret_text"]`。
 - **改动必跑验证**：
   ```bash
   python3 scripts/generate_local_config.py

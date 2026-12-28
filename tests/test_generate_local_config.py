@@ -167,44 +167,6 @@ class GenerateLocalConfigTests(unittest.TestCase):
                 media_section.index('"CF-FAST"'),
             )
 
-    def test_uses_entry_domain_when_dns_switch_configured(self):
-        with TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-            (temp_path / 'ip.txt').write_text(
-                '104.16.39.201:443#CF-MEDIA\n'
-                '172.64.154.1:443#CF-FAST\n'
-            )
-            work_dir = temp_path / '.work'
-            work_dir.mkdir()
-            (work_dir / 'node-profile.json').write_text(json.dumps({
-                'type': 'vless',
-                'uuid': 'test-uuid-1234',
-                'server_port': 443,
-                'tls': {'enabled': True, 'server_name': 'test.pages.dev'},
-                'transport': {'type': 'ws', 'path': '/', 'headers': {'Host': 'test.pages.dev'}}
-            }))
-            (work_dir / 'dns-switch.json').write_text(json.dumps({
-                'entry_domain': 'edge.example.test',
-                'zone_id': 'zone-123',
-                'record_id': 'rec-456',
-                'api_token': 'tok-789',
-            }))
-            clients_dir = temp_path / 'clients'
-            clients_dir.mkdir()
-            (clients_dir / 'clash.yaml').write_text('rule-providers:\n  dummy: test\nrules:\n  - DIRECT\n')
-
-            with patch('scripts.generate_local_config.ROOT', temp_path):
-                generate()
-
-            content = (clients_dir / 'flclash.local.yaml').read_text()
-            self.assertIn('name: "CF-MEDIA"', content)
-            self.assertIn('server: edge.example.test', content)
-            self.assertNotIn('name: "CF-FAST"', content)
-            self.assertNotIn('104.16.39.201', content)
-            self.assertNotIn('172.64.154.1', content)
-            fake_ip_section = content.split('fake-ip-filter:', 1)[1].split('default-nameserver:', 1)[0]
-            self.assertIn('"edge.example.test"', fake_ip_section)
-
     def test_generates_warp_media_and_route64_wireguard_nodes(self):
         with TemporaryDirectory() as temp_dir:
             temp_path = Path(temp_dir)

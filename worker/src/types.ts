@@ -97,18 +97,10 @@ export interface MasqueNode {
 export type ExtraNodeConfig = SsAiNode | VlessAiNode | WireGuardNode | MasqueNode;
 export type AiNodeConfig = ExtraNodeConfig;
 
-export interface DnsSwitchConfig {
-  entry_domain: string;
-  zone_id: string;
-  record_id: string;
-  api_token: string;
-}
-
 export interface ParsedSecrets {
   nodeProfile: NodeProfile;
   aiNodes: ExtraNodeConfig[];
   mediaNodes: ExtraNodeConfig[];
-  dnsSwitch?: DnsSwitchConfig;
 }
 
 export class ConfigError extends Error {
@@ -307,18 +299,6 @@ function parseNodeListSecret(rawText: string | undefined, label: string): ExtraN
   return items.map((item, idx) => parseNodeItem(item, idx, label));
 }
 
-function parseDnsSwitchConfig(raw: unknown): DnsSwitchConfig {
-  if (!isPlainObject(raw)) {
-    throw new ConfigError("DNS_SWITCH_JSON must be a JSON object");
-  }
-  return {
-    entry_domain: requireNonEmptyString(raw, "entry_domain", "DNS_SWITCH_JSON").trim(),
-    zone_id: requireNonEmptyString(raw, "zone_id", "DNS_SWITCH_JSON").trim(),
-    record_id: requireNonEmptyString(raw, "record_id", "DNS_SWITCH_JSON").trim(),
-    api_token: requireNonEmptyString(raw, "api_token", "DNS_SWITCH_JSON").trim(),
-  };
-}
-
 /**
  * Parse and validate Worker secret JSON payloads without echoing any secret values in errors.
  */
@@ -326,7 +306,6 @@ export function parseSecrets(env: {
   NODE_PROFILE_JSON?: string;
   AI_NODES_JSON?: string;
   MEDIA_NODES_JSON?: string;
-  DNS_SWITCH_JSON?: string;
 }): ParsedSecrets {
   if (!env.NODE_PROFILE_JSON || env.NODE_PROFILE_JSON.trim().length === 0) {
     throw new ConfigError("Missing NODE_PROFILE_JSON secret");
@@ -348,16 +327,5 @@ export function parseSecrets(env: {
   const aiNodes = parseNodeListSecret(env.AI_NODES_JSON, "AI_NODES_JSON");
   const mediaNodes = parseNodeListSecret(env.MEDIA_NODES_JSON, "MEDIA_NODES_JSON");
 
-  let dnsSwitch: DnsSwitchConfig | undefined;
-  if (env.DNS_SWITCH_JSON && env.DNS_SWITCH_JSON.trim().length > 0) {
-    let rawDns: unknown;
-    try {
-      rawDns = JSON.parse(env.DNS_SWITCH_JSON);
-    } catch {
-      throw new ConfigError("Invalid DNS_SWITCH_JSON format");
-    }
-    dnsSwitch = parseDnsSwitchConfig(rawDns);
-  }
-
-  return { nodeProfile, aiNodes, mediaNodes, dnsSwitch };
+  return { nodeProfile, aiNodes, mediaNodes };
 }

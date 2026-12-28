@@ -4,7 +4,6 @@ declare namespace Cloudflare {
     NODE_PROFILE_JSON?: string;
     AI_NODES_JSON?: string;
     MEDIA_NODES_JSON?: string;
-    DNS_SWITCH_JSON?: string;
   }
 }
 
@@ -13,5 +12,4 @@ interface Env {
   NODE_PROFILE_JSON?: string;
   AI_NODES_JSON?: string;
   MEDIA_NODES_JSON?: string;
-  DNS_SWITCH_JSON?: string;
 }
