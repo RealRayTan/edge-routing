@@ -1,58 +1,58 @@
 # edge-routing
 
-极简双轨全屋分流方案（Windows Concord + iOS/Mac 小火箭 + LG 电视）：**大流量娱乐走免费高速通道，AI 服务走独立干净出口，国内与 Steam 下载直连跑满宽带。**
+双轨家庭网络分流配置（Windows Concord、macOS/iOS Shadowrocket、LG webOS 电视）：日常流媒体走免费 WARP 通道，AI 与 Google 服务走独立出口，国内网站与 Steam 下载直连。
 
-[简体中文](README.md) | [English](README_en.md) | [演进日志](docs/optimization-log.md) | [维护约定](AGENTS.md)
+[简体中文](README.md) | [English](README_en.md) | [优化记录](docs/optimization-log.md) | [维护约定](AGENTS.md)
 
 ```mermaid
 flowchart LR
-    dev["Windows (Concord) / Mac & iOS (小火箭)"]
-    tv["LG 电视 (内置 Mihomo 64-bit)"]
+    dev["Windows (Concord) / Mac & iOS (Shadowrocket)"]
+    tv["LG 电视 (内置 64 位 Mihomo)"]
 
-    dev -->|"YouTube / X / Discord"| warp["WARP-AWG 主用 / CF-MEDIA 兜底"]
+    dev -->|"YouTube / X / Discord"| warp["WARP-AWG 主用 / CF-MEDIA 备选"]
     dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI VLESS-Reality 直连)"]
     dev -->|"国内 / Apple / Steam 下载"| direct["宽带直连"]
-    tv -->|"4K 流媒体"| warp
+    tv -->|"海外流媒体"| warp
     tv -->|"国内 / 局域网 Plex"| direct
 ```
 
 ## 界面预览（Windows Concord + Zashboard）
 
-Windows 端采用 **Rust 代理内核 [Concord](https://github.com/concord-net/concord)（系统服务无头运行）+ 纯 Rust 4K 极简托盘**，常驻内存 ~30 MiB，面板按需在浏览器打开：
+Windows 端使用无头运行的 Rust 内核 [Concord](https://github.com/concord-net/concord)（系统计划任务）配合轻量 Rust 托盘程序，内核常驻内存约 30 MiB，面板按需在浏览器打开：
 
-| 极简 2 分组（`~28 MiB`） | 精准分流规则与规则集（`64 规则 / 11 规则集`） |
+| 策略组（内存约 `28 MiB`） | 规则与规则集（`64 规则 / 11 规则集`） |
 |---|---|
 | ![Concord Proxies](docs/images/concord-proxies.png) | ![Concord Rules](docs/images/concord-rules.png) |
 
 ## 分组策略
 
-| 分组 | 负责流量 | 默认节点 |
+| 分组 | 负责流量 | 节点配置 |
 |---|---|---|
-| **日常流媒体** | YouTube、X、Discord、GitHub、Steam 商店/社区、日常海外站 | `WARP-AWG`（免费高速，晚高峰 ~18 MB/s）；`CF-MEDIA` 兜底 |
-| **AI-专线** | AI 规则集（Gemini / OpenAI / Claude / Cursor 等）及 Google 搜索/登录 | `GCP-AI`（`VLESS-Reality` 直连，备用 `TT`） |
+| **日常流媒体** | YouTube、X、Discord、GitHub、Steam 商店/社区、常规海外站点 | 默认 `WARP-AWG`（晚高峰实测约 18 MB/s）；`CF-MEDIA` 作 TCP 443 备选 |
+| **AI-专线** | 社区 AI 规则集（Gemini / OpenAI / Claude / Cursor 等）及 Google 搜索/登录 | 默认 `GCP-AI`（`VLESS-Reality` 直连）；备用 `TT` / `CF-MEDIA` |
 
 ## 快速部署
 
-1. **部署 Cloudflare Worker 订阅中心**（仅拼装配置，不经手上网流量）：
+1. **部署 Cloudflare Worker 订阅服务**（仅生成配置，不转发上网流量）：
    ```bash
    cd worker && npm install && npx wrangler login && npm run deploy
    ```
-2. **注册 WARP 节点并同步私有凭据**（密钥仅留本地 `.work/` 与 CF Secrets，不入库）：
+2. **注册 WARP 凭据并同步私有配置**（密钥仅存本地 `.work/` 与 Cloudflare Secrets，不入库）：
    ```bash
    python3 scripts/setup_warp_and_route64.py --register-warp --probe-warp --interface en0
    python3 scripts/sync_worker_secrets.py
    ```
 3. **客户端接入**：
-   - **Windows（Concord + 极简托盘）**：见 [clients/windows-concord/README.md](clients/windows-concord/README.md)，订阅地址填 `https://<域名>/<TOKEN>/clash`
-   - **iOS / Mac（Shadowrocket）**：
-     - 节点订阅：`https://<域名>/<TOKEN>/shadowrocket`（全量下发直连 `GCP-AI` 与 `WARP-AWG`；如需保留本地手动链式节点再加 `?nodes=cf`）
+   - **Windows（Concord + 托盘）**：见 [clients/windows-concord/README.md](clients/windows-concord/README.md)，订阅地址填 `https://<域名>/<TOKEN>/clash`
+   - **iOS / macOS（Shadowrocket）**：
+     - 节点订阅：`https://<域名>/<TOKEN>/shadowrocket`（下发 `WARP-AWG`、`GCP-AI`、`CF-MEDIA`；若需保留本地手动链式节点可加 `?nodes=cf`）
      - 规则配置：`https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf`
-   - **LG 电视（内置 64 位 Mihomo）**：运行 `python3 scripts/generate_local_config.py --tv` 生成精简配置（`WARP-AWG` 主用 / `CF-MEDIA` 兜底），经 `clean-webos-launcher/tools/setup-vpn.py --config-only` 推送热重载；`ip.txt` 首行仍保留 `#CF-MEDIA` 兜底
-   - **状态自检**：`https://<域名>/<TOKEN>/health`（仅返回脱敏节点名）
+   - **LG 电视（内置 64 位 Mihomo）**：运行 `python3 scripts/generate_local_config.py --tv` 生成精简配置（`WARP-AWG` 主用 / `CF-MEDIA` 备选），通过 `clean-webos-launcher/tools/setup-vpn.py --config-only` 推送重载
+   - **状态检查**：`https://<域名>/<TOKEN>/health`（仅返回脱敏状态）
 
 ## 安全与验证
 
-仓库仅含公开规则、脚本与文档，**不含任何密钥或私有节点**，单独下载无法连接任何代理。
+仓库仅包含公开规则、脚本与文档，不含密钥或私有节点信息。
 
 ```bash
 python3 -m unittest discover -s tests -v
