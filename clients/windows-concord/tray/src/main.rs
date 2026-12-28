@@ -1,5 +1,7 @@
 #![windows_subsystem = "windows"]
 
+mod icon_sdf;
+
 use serde_json::Value;
 use std::fs;
 use std::io::{Read, Write};
@@ -181,11 +183,61 @@ fn clash_api_request(
     Some((status, body))
 }
 
-#[derive(Clone, Default)]
+const GROUP_MEDIA: &str = "日常流媒体";
+const GROUP_AI: &str = "AI-专线";
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
+struct GroupState {
+    now: String,
+    all: Vec<String>,
+}
+
+#[derive(Clone, Default, Debug, PartialEq, Eq)]
 struct LiveState {
     online: bool,
-    media_now: String,
-    ai_now: String,
+    media: GroupState,
+    ai: GroupState,
+}
+
+struct SharedState {
+    state: LiveState,
+    revision: u64,
+}
+
+fn extract_group_state(proxies: Option<&Value>, group: &str) -> GroupState {
+    let Some(g) = proxies.and_then(|p| p.get(group)) else {
+        return GroupState {
+            now: "?".to_string(),
+            all: Vec::new(),
+        };
+    };
+    let now = g
+        .get("now")
+        .and_then(|v| v.as_str())
+        .unwrap_or("?")
+        .to_string();
+    let all = g
+        .get("all")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    GroupState { now, all }
+}
+
+fn parse_live_state(body: &[u8]) -> LiveState {
+    let Ok(json) = serde_json::from_slice::<Value>(body) else {
+        return LiveState::default();
+    };
+    let proxies = json.get("proxies");
+    LiveState {
+        online: true,
+        media: extract_group_state(proxies, GROUP_MEDIA),
+        ai: extract_group_state(proxies, GROUP_AI),
+    }
 }
 
 fn fetch_live_state(cfg: &LocalConfig) -> LiveState {
@@ -195,26 +247,99 @@ fn fetch_live_state(cfg: &LocalConfig) -> LiveState {
     if status != 200 {
         return LiveState::default();
     }
-    let Ok(json) = serde_json::from_slice::<Value>(&body) else {
-        return LiveState::default();
-    };
-    let proxies = json.get("proxies");
-    let media_now = proxies
-        .and_then(|p| p.get("日常流媒体"))
-        .and_then(|g| g.get("now"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("?")
-        .to_string();
-    let ai_now = proxies
-        .and_then(|p| p.get("AI-专线"))
-        .and_then(|g| g.get("now"))
-        .and_then(|v| v.as_str())
-        .unwrap_or("?")
-        .to_string();
-    LiveState {
-        online: true,
-        media_now,
-        ai_now,
+    parse_live_state(&body)
+}
+
+fn escape_mnemonic(text: &str) -> String {
+    text.replace('&', "&&")
+}
+
+fn format_node_label(node: &str, index: usize) -> String {
+    let escaped = escape_mnemonic(node);
+    if node == "DIRECT" {
+        "DIRECT (直连)".to_string()
+    } else if index == 0 {
+        format!("{escaped} (默认)")
+    } else {
+        escaped
+    }
+}
+
+struct DynamicGroupMenu {
+    prefix: &'static str,
+    submenu: Submenu,
+    rendered_nodes: Vec<String>,
+    items: Vec<(String, CheckMenuItem)>,
+    showing_placeholder: bool,
+}
+
+impl DynamicGroupMenu {
+    fn new(title: &str, prefix: &'static str) -> Self {
+        let submenu = Submenu::new(title, true);
+        let mut menu = Self {
+            prefix,
+            submenu,
+            rendered_nodes: Vec::new(),
+            items: Vec::new(),
+            showing_placeholder: false,
+        };
+        menu.show_placeholder("(等待 Concord 启动...)");
+        menu
+    }
+
+    fn clear_children(&mut self) {
+        while self.submenu.remove_at(0).is_some() {}
+        self.items.clear();
+        self.rendered_nodes.clear();
+        self.showing_placeholder = false;
+    }
+
+    fn show_placeholder(&mut self, text: &str) {
+        self.clear_children();
+        let placeholder = MenuItem::new(text, false, None);
+        let _ = self.submenu.append(&placeholder);
+        self.showing_placeholder = true;
+    }
+
+    fn sync(&mut self, online: bool, state: &GroupState) {
+        if !online {
+            if self.items.is_empty() {
+                if !self.showing_placeholder {
+                    self.show_placeholder("(Concord 未运行)");
+                }
+            } else {
+                for (_, item) in &self.items {
+                    item.set_enabled(false);
+                }
+            }
+            return;
+        }
+
+        if state.all.is_empty() {
+            if !self.showing_placeholder || !self.items.is_empty() {
+                self.show_placeholder("(无可用节点)");
+            }
+            return;
+        }
+
+        if self.rendered_nodes != state.all || self.showing_placeholder {
+            self.clear_children();
+            for (idx, node) in state.all.iter().enumerate() {
+                let id = format!("{}{}", self.prefix, node);
+                let label = format_node_label(node, idx);
+                let checked = node == &state.now;
+                let item = CheckMenuItem::with_id(id, label, true, checked, None);
+                if self.submenu.append(&item).is_ok() {
+                    self.items.push((node.clone(), item));
+                }
+            }
+            self.rendered_nodes = state.all.clone();
+        } else {
+            for (node, item) in &self.items {
+                item.set_enabled(true);
+                item.set_checked(node == &state.now);
+            }
+        }
     }
 }
 
@@ -259,29 +384,6 @@ fn run_ps_script(script_path: &Path, args: &[&str], show_window: bool) {
     let _ = cmd.spawn();
 }
 
-fn sd_rounded_box(px: f32, py: f32, bx: f32, by: f32, r: f32) -> f32 {
-    let qx = px.abs() - bx + r;
-    let qy = py.abs() - by + r;
-    let outside = (qx.max(0.0).powi(2) + qy.max(0.0).powi(2)).sqrt();
-    let inside = qx.max(qy).min(0.0);
-    outside + inside - r
-}
-
-fn sd_arc_c(px: f32, py: f32, radius: f32, half_gap_rad: f32, thickness: f32) -> f32 {
-    // Symmetric around x-axis; gap faces right (+x) with angle in [-half_gap_rad, +half_gap_rad]
-    let ay = py.abs();
-    let angle = ay.atan2(px);
-    if angle >= half_gap_rad {
-        // On the arc body
-        ((px * px + ay * ay).sqrt() - radius).abs() - thickness
-    } else {
-        // Distance to rounded cap endpoint at angle = half_gap_rad
-        let ex = radius * half_gap_rad.cos();
-        let ey = radius * half_gap_rad.sin();
-        ((px - ex).powi(2) + (ay - ey).powi(2)).sqrt() - thickness
-    }
-}
-
 fn native_tray_icon_size() -> u32 {
     #[cfg(windows)]
     unsafe {
@@ -296,68 +398,9 @@ fn native_tray_icon_size() -> u32 {
 
 fn make_icon(online: bool) -> Icon {
     // Render at exact native DPI tray icon pixel size (e.g. 32px @ 200% 4K, 24px @ 150% 4K)
-    // using 8x8 analytical SDF supersampling for razor-sharp edges with zero scaling blur.
+    // using analytical SDF supersampling for razor-sharp edges with zero scaling blur.
     let size = native_tray_icon_size();
-    let mut rgba = vec![0u8; (size * size * 4) as usize];
-
-    // Warm Xuan-paper cream squircle (#FBF7EE) + Terracotta C (#C47152)
-    // Offline: soft neutral paper (#ECEEF0) + muted slate (#8A94A0)
-    let (bg_r, bg_g, bg_b) = if online {
-        (251.0f32, 247.0f32, 238.0f32)
-    } else {
-        (236.0f32, 238.0f32, 240.0f32)
-    };
-    let (fg_r, fg_g, fg_b) = if online {
-        (196.0f32, 113.0f32, 82.0f32)
-    } else {
-        (138.0f32, 148.0f32, 160.0f32)
-    };
-
-    const SUB: u32 = 8;
-    let inv_total = 1.0 / ((SUB * SUB) as f32);
-    let half_gap = 0.72f32; // ~41 deg half-opening for friendly chunky C
-
-    for y in 0..size {
-        for x in 0..size {
-            let mut acc_r = 0.0f32;
-            let mut acc_g = 0.0f32;
-            let mut acc_b = 0.0f32;
-            let mut acc_a = 0.0f32;
-
-            for sy in 0..SUB {
-                for sx in 0..SUB {
-                    // Normalized coordinates in [-1, 1]
-                    let u = ((x as f32 + (sx as f32 + 0.5) / SUB as f32) / size as f32) * 2.0 - 1.0;
-                    let v = ((y as f32 + (sy as f32 + 0.5) / SUB as f32) / size as f32) * 2.0 - 1.0;
-
-                    // Warm cream rounded square (squircle-like large corner radius), zero black bg
-                    if sd_rounded_box(u, v, 0.94, 0.94, 0.42) <= 0.0 {
-                        // Chunky rounded-cap terracotta C centered slightly left for visual balance
-                        if sd_arc_c(u + 0.04, v, 0.44, half_gap, 0.19) <= 0.0 {
-                            acc_r += fg_r;
-                            acc_g += fg_g;
-                            acc_b += fg_b;
-                        } else {
-                            acc_r += bg_r;
-                            acc_g += bg_g;
-                            acc_b += bg_b;
-                        }
-                        acc_a += 1.0;
-                    }
-                }
-            }
-
-            let alpha = acc_a * inv_total;
-            let idx = ((y * size + x) * 4) as usize;
-            if alpha > 0.0 {
-                let norm = 1.0 / acc_a;
-                rgba[idx] = (acc_r * norm).round().clamp(0.0, 255.0) as u8;
-                rgba[idx + 1] = (acc_g * norm).round().clamp(0.0, 255.0) as u8;
-                rgba[idx + 2] = (acc_b * norm).round().clamp(0.0, 255.0) as u8;
-                rgba[idx + 3] = (alpha * 255.0).round().clamp(0.0, 255.0) as u8;
-            }
-        }
-    }
+    let rgba = icon_sdf::render_rgba(size, online);
     Icon::from_rgba(rgba, size, size).expect("valid icon")
 }
 
@@ -378,15 +421,8 @@ fn main() {
     let item_status = MenuItem::with_id("status", "Concord: 检测中...", false, None);
     let item_open_ui = MenuItem::with_id("open_ui", "打开 Zashboard 面板", true, None);
 
-    let m_warp = CheckMenuItem::with_id("media:WARP-AWG", "WARP-AWG (默认)", true, false, None);
-    let m_cf = CheckMenuItem::with_id("media:CF-MEDIA", "CF-MEDIA (兜底)", true, false, None);
-    let m_direct = CheckMenuItem::with_id("media:DIRECT", "DIRECT (直连)", true, false, None);
-    let sub_media = Submenu::with_items("日常流媒体", true, &[&m_warp, &m_cf, &m_direct]).unwrap();
-
-    let a_gcp = CheckMenuItem::with_id("ai:GCP-AI", "GCP-AI (默认)", true, false, None);
-    let a_media = CheckMenuItem::with_id("ai:日常流媒体", "日常流媒体", true, false, None);
-    let a_direct = CheckMenuItem::with_id("ai:DIRECT", "DIRECT (直连)", true, false, None);
-    let sub_ai = Submenu::with_items("AI-专线", true, &[&a_gcp, &a_media, &a_direct]).unwrap();
+    let mut media_menu = DynamicGroupMenu::new(GROUP_MEDIA, "media:");
+    let mut ai_menu = DynamicGroupMenu::new(GROUP_AI, "ai:");
 
     let item_update = MenuItem::with_id("update_sub", "更新订阅并热重载", true, None);
     let item_restart = MenuItem::with_id("svc_restart", "重启 Concord 服务", true, None);
@@ -399,8 +435,8 @@ fn main() {
         &item_status,
         &PredefinedMenuItem::separator(),
         &item_open_ui,
-        &sub_media,
-        &sub_ai,
+        &media_menu.submenu,
+        &ai_menu.submenu,
         &PredefinedMenuItem::separator(),
         &item_update,
         &item_restart,
@@ -413,39 +449,52 @@ fn main() {
     .expect("build tray menu");
 
     let initial = fetch_live_state(&cfg);
+    let initial_online = initial.online;
     let tray = TrayIconBuilder::new()
         .with_menu(Box::new(menu))
         .with_tooltip("Concord (edge-routing)")
-        .with_icon(make_icon(initial.online))
+        .with_icon(make_icon(initial_online))
         .build()
         .expect("create tray icon");
 
-    let apply_state = |st: &LiveState| {
+    let mut last_icon_online: Option<bool> = Some(initial_online);
+    let mut apply_state = |st: &LiveState| {
         if st.online {
-            item_status.set_text(format!(
+            let media_now = if st.media.now.is_empty() {
+                "?"
+            } else {
+                st.media.now.as_str()
+            };
+            let ai_now = if st.ai.now.is_empty() {
+                "?"
+            } else {
+                st.ai.now.as_str()
+            };
+            item_status.set_text(escape_mnemonic(&format!(
                 "Concord 运行中 | 日常: {} | AI: {}",
-                st.media_now, st.ai_now
-            ));
-            let _ = tray.set_tooltip(Some(format!(
-                "Concord 运行中\n日常流媒体: {}\nAI-专线: {}",
-                st.media_now, st.ai_now
+                media_now, ai_now
             )));
-            let _ = tray.set_icon(Some(make_icon(true)));
+            let _ = tray.set_tooltip(Some(format!(
+                "Concord 运行中\n{}: {}\n{}: {}",
+                GROUP_MEDIA, media_now, GROUP_AI, ai_now
+            )));
         } else {
             item_status.set_text("Concord: 未运行 (点击启动服务)");
             let _ = tray.set_tooltip(Some("Concord: 未运行"));
-            let _ = tray.set_icon(Some(make_icon(false)));
         }
-        m_warp.set_checked(st.media_now == "WARP-AWG");
-        m_cf.set_checked(st.media_now == "CF-MEDIA");
-        m_direct.set_checked(st.media_now == "DIRECT");
-        a_gcp.set_checked(st.ai_now == "GCP-AI");
-        a_media.set_checked(st.ai_now == "日常流媒体");
-        a_direct.set_checked(st.ai_now == "DIRECT");
+        if last_icon_online != Some(st.online) {
+            let _ = tray.set_icon(Some(make_icon(st.online)));
+            last_icon_online = Some(st.online);
+        }
+        media_menu.sync(st.online, &st.media);
+        ai_menu.sync(st.online, &st.ai);
     };
 
     apply_state(&initial);
-    let shared_state = Arc::new(Mutex::new(initial));
+    let shared_state = Arc::new(Mutex::new(SharedState {
+        state: initial,
+        revision: 0,
+    }));
 
     // Left-click on tray icon opens Zashboard directly with auto-login
     {
@@ -498,56 +547,137 @@ fn main() {
                     }
                 }
                 _ if id.starts_with("media:") => {
-                    let node = &id["media:".len()..];
-                    switch_group_node(&cfg_menu, "日常流媒体", node);
-                    let st = fetch_live_state(&cfg_menu);
-                    if let Ok(mut guard) = state_menu.lock() {
-                        *guard = st;
-                    }
+                    let node = id["media:".len()..].to_string();
+                    let cfg_switch = cfg_menu.clone();
+                    let state_switch = state_menu.clone();
+                    thread::spawn(move || {
+                        switch_group_node(&cfg_switch, GROUP_MEDIA, &node);
+                        let st = fetch_live_state(&cfg_switch);
+                        if let Ok(mut guard) = state_switch.lock() {
+                            guard.state = st;
+                            guard.revision = guard.revision.wrapping_add(1);
+                        }
+                    });
                 }
                 _ if id.starts_with("ai:") => {
-                    let node = &id["ai:".len()..];
-                    switch_group_node(&cfg_menu, "AI-专线", node);
-                    let st = fetch_live_state(&cfg_menu);
-                    if let Ok(mut guard) = state_menu.lock() {
-                        *guard = st;
-                    }
+                    let node = id["ai:".len()..].to_string();
+                    let cfg_switch = cfg_menu.clone();
+                    let state_switch = state_menu.clone();
+                    thread::spawn(move || {
+                        switch_group_node(&cfg_switch, GROUP_AI, &node);
+                        let st = fetch_live_state(&cfg_switch);
+                        if let Ok(mut guard) = state_switch.lock() {
+                            guard.state = st;
+                            guard.revision = guard.revision.wrapping_add(1);
+                        }
+                    });
                 }
                 _ => {}
             }
         })));
     }
 
-    // Background polling every 5s to keep menu status in sync
+    // Background polling to keep menu items and live selection in sync with Concord /proxies
     {
         let cfg_bg = cfg.clone();
         let state_bg = shared_state.clone();
-        thread::spawn(move || loop {
-            thread::sleep(Duration::from_secs(5));
-            let st = fetch_live_state(&cfg_bg);
-            if let Ok(mut guard) = state_bg.lock() {
-                *guard = st;
+        thread::spawn(move || {
+            let mut was_online = initial_online;
+            loop {
+                let poll_secs = if was_online { 5 } else { 2 };
+                thread::sleep(Duration::from_secs(poll_secs));
+                let st = fetch_live_state(&cfg_bg);
+                was_online = st.online;
+                if let Ok(mut guard) = state_bg.lock() {
+                    if guard.state != st {
+                        guard.state = st;
+                        guard.revision = guard.revision.wrapping_add(1);
+                    }
+                }
             }
         });
     }
 
-    // Win32 message loop with periodic UI refresh timer (1.5s)
+    // Win32 message loop with lightweight UI sync timer (500ms, no-op unless state revision changed)
     #[cfg(windows)]
     unsafe {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::UI::WindowsAndMessaging::{
             DispatchMessageW, GetMessageW, SetTimer, TranslateMessage, MSG, WM_TIMER,
         };
-        let _ = SetTimer(HWND::default(), 1, 1500, None);
+        let _ = SetTimer(HWND::default(), 1, 500, None);
+        let mut last_revision: u64 = 0;
         let mut msg = MSG::default();
         while GetMessageW(&mut msg, HWND::default(), 0, 0).0 > 0 {
             if msg.message == WM_TIMER {
-                if let Ok(st) = shared_state.lock() {
+                let pending = shared_state.lock().ok().and_then(|guard| {
+                    if guard.revision != last_revision {
+                        last_revision = guard.revision;
+                        Some(guard.state.clone())
+                    } else {
+                        None
+                    }
+                });
+                if let Some(st) = pending {
                     apply_state(&st);
                 }
             }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_live_state_reads_dynamic_groups_and_order() {
+        let payload = br#"{
+            "proxies": {
+                "\u65e5\u5e38\u6d41\u5a92\u4f53": {
+                    "type": "Selector",
+                    "now": "WARP-AWG",
+                    "all": ["WARP-AWG", "CF-MEDIA", "DIRECT"]
+                },
+                "AI-\u4e13\u7ebf": {
+                    "type": "Selector",
+                    "now": "GCP-AI",
+                    "all": ["GCP-AI", "JP-AI-Backup", "\u65e5\u5e38\u6d41\u5a92\u4f53", "DIRECT"]
+                }
+            }
+        }"#;
+        let st = parse_live_state(payload);
+        assert!(st.online);
+        assert_eq!(st.media.now, "WARP-AWG");
+        assert_eq!(st.media.all, vec!["WARP-AWG", "CF-MEDIA", "DIRECT"]);
+        assert_eq!(st.ai.now, "GCP-AI");
+        assert_eq!(
+            st.ai.all,
+            vec!["GCP-AI", "JP-AI-Backup", "日常流媒体", "DIRECT"]
+        );
+    }
+
+    #[test]
+    fn parse_live_state_handles_invalid_json_and_missing_group() {
+        let bad = parse_live_state(b"not-json");
+        assert!(!bad.online);
+
+        let partial = parse_live_state(br#"{"proxies": {}}"#);
+        assert!(partial.online);
+        assert_eq!(partial.media.now, "?");
+        assert!(partial.media.all.is_empty());
+        assert_eq!(partial.ai.now, "?");
+        assert!(partial.ai.all.is_empty());
+    }
+
+    #[test]
+    fn format_node_label_handles_default_direct_and_ampersand() {
+        assert_eq!(format_node_label("GCP-AI", 0), "GCP-AI (默认)");
+        assert_eq!(format_node_label("CF-MEDIA", 1), "CF-MEDIA");
+        assert_eq!(format_node_label("DIRECT", 0), "DIRECT (直连)");
+        assert_eq!(format_node_label("DIRECT", 2), "DIRECT (直连)");
+        assert_eq!(format_node_label("US&JP", 0), "US&&JP (默认)");
     }
 }
