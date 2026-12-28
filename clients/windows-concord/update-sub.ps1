@@ -83,7 +83,7 @@ if ($SourceFile) {
         throw "Subscription URL is empty."
     }
     Write-Host "[fetch] Downloading subscription..." -ForegroundColor Cyan
-    $curlArgs = @('-fsSLg', '--connect-timeout', '15', '--max-time', '45', '-o', $rawCandidate, $SubUrl)
+    $curlArgs = @('-fsSLg', '--ssl-revoke-best-effort', '--connect-timeout', '15', '--max-time', '45', '-o', $rawCandidate, $SubUrl)
     & curl.exe @curlArgs
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path $rawCandidate)) {
         throw "Failed to fetch subscription (curl exit code: $LASTEXITCODE)"
