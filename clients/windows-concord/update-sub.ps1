@@ -10,18 +10,22 @@
     Optional local YAML file to use instead of downloading from SubUrl.
 .PARAMETER SkipReload
     Validate and write profile.yaml without calling the local Clash API to reload.
+.PARAMETER PauseOnError
+    Keep the console window open on failure (and pause briefly on success) when invoked from the tray.
 #>
 [CmdletBinding()]
 param(
     [string]$HomeDir = 'D:\Concord',
     [string]$SubUrl = '',
     [string]$SourceFile = '',
-    [switch]$SkipReload
+    [switch]$SkipReload,
+    [switch]$PauseOnError
 )
 
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 
+try {
 $concordExe = Join-Path $HomeDir 'concord.exe'
 if (-not (Test-Path $concordExe)) {
     throw "concord.exe not found at $concordExe"
@@ -73,7 +77,7 @@ if ($SourceFile) {
         if (-not (Test-Path $subUrlFile)) {
             throw "Missing $subUrlFile. Put your /<TOKEN>/clash URL in $subUrlFile (single line) or pass -SourceFile."
         }
-        $SubUrl = (Get-Content -Path $subUrlFile -Raw -Encoding UTF8).Trim()
+        $SubUrl = (Get-Content -Path $subUrlFile -Raw -Encoding UTF8).TrimStart([char]0xFEFF).Trim()
     }
     if (-not $SubUrl) {
         throw "Subscription URL is empty."
@@ -143,4 +147,15 @@ try {
     Write-Host "[reload] Hot-reloaded running Concord via http://$controller" -ForegroundColor Green
 } catch {
     Write-Host "[info] Concord API not reachable at http://$controller (service may be stopped; new profile will apply on next start)." -ForegroundColor Yellow
+}
+
+if ($PauseOnError) {
+    Start-Sleep -Seconds 2
+}
+} catch {
+    Write-Host "[error] $($_.Exception.Message)" -ForegroundColor Red
+    if ($PauseOnError) {
+        Read-Host "Press Enter to close" | Out-Null
+    }
+    exit 1
 }

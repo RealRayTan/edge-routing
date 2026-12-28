@@ -226,6 +226,17 @@ fn switch_group_node(cfg: &LocalConfig, group: &str, node: &str) {
 
 fn run_ps_script(script_path: &Path, args: &[&str], show_window: bool) {
     if !script_path.exists() {
+        if show_window {
+            let msg = format!(
+                "Write-Host '[error] Script not found: {}' -ForegroundColor Red; Read-Host 'Press Enter to close' | Out-Null",
+                script_path.display().to_string().replace('\'', "''")
+            );
+            let _ = Command::new("powershell.exe")
+                .arg("-NoProfile")
+                .arg("-Command")
+                .arg(msg)
+                .spawn();
+        }
         return;
     }
     let mut cmd = Command::new("powershell.exe");
@@ -372,7 +383,7 @@ fn main() {
     let m_direct = CheckMenuItem::with_id("media:DIRECT", "DIRECT (直连)", true, false, None);
     let sub_media = Submenu::with_items("日常流媒体", true, &[&m_warp, &m_cf, &m_direct]).unwrap();
 
-    let a_gcp = CheckMenuItem::with_id("ai:GCP-AI-SS", "GCP-AI-SS (默认)", true, false, None);
+    let a_gcp = CheckMenuItem::with_id("ai:GCP-AI", "GCP-AI (默认)", true, false, None);
     let a_media = CheckMenuItem::with_id("ai:日常流媒体", "日常流媒体", true, false, None);
     let a_direct = CheckMenuItem::with_id("ai:DIRECT", "DIRECT (直连)", true, false, None);
     let sub_ai = Submenu::with_items("AI-专线", true, &[&a_gcp, &a_media, &a_direct]).unwrap();
@@ -428,7 +439,7 @@ fn main() {
         m_warp.set_checked(st.media_now == "WARP-AWG");
         m_cf.set_checked(st.media_now == "CF-MEDIA");
         m_direct.set_checked(st.media_now == "DIRECT");
-        a_gcp.set_checked(st.ai_now == "GCP-AI-SS");
+        a_gcp.set_checked(st.ai_now == "GCP-AI");
         a_media.set_checked(st.ai_now == "日常流媒体");
         a_direct.set_checked(st.ai_now == "DIRECT");
     };
@@ -466,7 +477,7 @@ fn main() {
                 }
                 "update_sub" => {
                     let script = cfg_menu.scripts_dir.join("update-sub.ps1");
-                    run_ps_script(&script, &[], true);
+                    run_ps_script(&script, &["-PauseOnError"], true);
                 }
                 "svc_restart" => {
                     let script = cfg_menu.scripts_dir.join("concord-service.ps1");
