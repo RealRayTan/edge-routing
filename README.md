@@ -10,7 +10,7 @@ flowchart LR
     tv["LG 电视 (内置 Mihomo 64-bit)"]
 
     dev -->|"YouTube / X / Discord"| warp["WARP-AWG 主用 / CF-MEDIA 兜底"]
-    dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI-SS)"]
+    dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI VLESS-Reality 直连)"]
     dev -->|"国内 / Apple / Steam 下载"| direct["宽带直连"]
     tv -->|"4K 流媒体"| warp
     tv -->|"国内 / 局域网 Plex"| direct
@@ -29,7 +29,7 @@ Windows 端采用 **Rust 代理内核 [Concord](https://github.com/concord-net/c
 | 分组 | 负责流量 | 默认节点 |
 |---|---|---|
 | **日常流媒体** | YouTube、X、Discord、GitHub、Steam 商店/社区、日常海外站 | `WARP-AWG`（免费高速，晚高峰 ~18 MB/s）；`CF-MEDIA` 兜底 |
-| **AI-专线** | AI 规则集（Gemini / OpenAI / Claude / Cursor 等）及 Google 搜索/登录 | `GCP-AI-SS`（经 `WARP-AWG` 前置链式，备用 `TT`） |
+| **AI-专线** | AI 规则集（Gemini / OpenAI / Claude / Cursor 等）及 Google 搜索/登录 | `GCP-AI`（`VLESS-Reality` 直连，备用 `TT`） |
 
 ## 快速部署
 
@@ -45,7 +45,7 @@ Windows 端采用 **Rust 代理内核 [Concord](https://github.com/concord-net/c
 3. **客户端接入**：
    - **Windows（Concord + 极简托盘）**：见 [clients/windows-concord/README.md](clients/windows-concord/README.md)，订阅地址填 `https://<域名>/<TOKEN>/clash`
    - **iOS / Mac（Shadowrocket）**：
-     - 节点订阅：`https://<域名>/<TOKEN>/shadowrocket`（保留本地链式 AI 节点加 `?nodes=cf`）
+     - 节点订阅：`https://<域名>/<TOKEN>/shadowrocket`（全量下发直连 `GCP-AI` 与 `WARP-AWG`；如需保留本地手动链式节点再加 `?nodes=cf`）
      - 规则配置：`https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf`
    - **LG 电视（内置 64 位 Mihomo）**：运行 `python3 scripts/generate_local_config.py --tv` 生成精简配置（`WARP-AWG` 主用 / `CF-MEDIA` 兜底），经 `clean-webos-launcher/tools/setup-vpn.py --config-only` 推送热重载；`ip.txt` 首行仍保留 `#CF-MEDIA` 兜底
    - **状态自检**：`https://<域名>/<TOKEN>/health`（仅返回脱敏节点名）

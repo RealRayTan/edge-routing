@@ -6,6 +6,29 @@
 
 ---
 
+## 阶段 8（2026-12-28）：GCP 节点原地轮换新 IP，由链式 `GCP-AI-SS` 升级为直连 `VLESS-Reality 443`（`GCP-AI`）
+
+- **背景与诊断**：
+  - 评估 `tsubasa + yamabiko` 方案后确认其不兼容现有全平台（Windows `Concord` / Mac & iOS `Shadowrocket` / LG 电视）且 FEC 冗余流量不适合 GCP 计费模型；随即按物理网卡三步排障对 `AI-专线` 做了端到端体检：
+    - 晚高峰前段（19:17）经 `WARP-AWG -> GCP-AI-SS` 访问 `google.com/generate_204` 首包 TTFB 高达 **2014 ms**（`generativelanguage.googleapis.com` **1993 ms**），比 `WARP-AWG` 直出（`1310 ms`）多耗时 ~700 ms；
+    - 物理网卡 `en0` 直测原 GCP 临时 IP 的 ICMP / SS 端口 / 443 / 22 全部 100% 超时，同时检查 GCP VPC 防火墙确认以上端口均对 `0.0.0.0/0` 放行，坐实原临时外网 IP 已被国内方向封锁（此前开放了裸 Shadowsocks 8443 端口）。
+  - 核算成本：现有 `us-west1-a` `e2-micro` + `10 GB pd-standard` + `STANDARD` 网络层（每月前 200 GiB 免费出站）命中 GCP Always Free，月度实际扣费仅外部 IPv4（~US\$3.65/月）且可由赠金 100% 抵扣；无需跨区换机，原地停机重启即可零成本轮换新临时 IP。
+- **落地改动**：
+  - **GCP 防火墙与服务端加固**：先禁用旧 SS 端口入站防火墙规则（`--disabled`），再 Stop → Start `us-west1-a` 实例换取新临时外网 IP；物理网卡 `en0` 实测新 IP 25 包 ICMP **0.0% 丢包**（均值 `220.5 ms`，最低 `202.6 ms`）。
+  - **切换纯直连 `VLESS-Reality 443`**：在 GCP 端 `sing-box 1.14.6`（内核已启用 `bbr + fq`）中彻底移除旧 `8443` Shadowsocks 入站，仅保留 TCP 443 `VLESS-Reality`（`xtls-rprx-vision`，伪装 `www.microsoft.com:443`），轮换全新 UUID、x25519 密钥对与 `short_id`；同步在 `sing-box` 路由层新增规则 `reject` `169.254.169.254/32` 与 `metadata.google.internal`，杜绝客户端通过代理误触发 GCE Metadata（曾导致本机 `gcloud` 误判处于 GCE 环境）。
+  - **全平台同步**：更新 `.work/ai-node.json` 为直连 `GCP-AI`（`type: "vless"`，移除 `dialer_proxy`），更新 `clients/shadowrocket.conf` `AI-专线` 槽位为 `GCP-AI` 并同步 Worker Secrets；全平台（Windows `Concord`、Mac/iOS `Shadowrocket`）无需再手动配置链式代理，小火箭直接订阅 `/shadowrocket` 即可全量下发。
+- **实测对比（`en0` 物理直连实测 `GCP-AI` vs 迁移前链式 `WARP-AWG -> GCP-AI-SS`）**：
+
+  | 指标 | 迁移前（`WARP-AWG -> GCP-AI-SS` 链式） | **迁移后（`GCP-AI` 直连 `VLESS-Reality 443`）** | 变化 |
+  |---|---:|---:|---:|
+  | `google.com/generate_204` TLS 完成均值 | `1163 ms` | **`758 ms`** | **-35%** |
+  | `google.com/generate_204` 首包 TTFB 均值 | `2014 ms`（`1895–2146 ms`） | **`964 ms`**（`924–1023 ms`） | **-52%** |
+  | `generativelanguage.googleapis.com` 首包 TTFB 均值 | `1993 ms`（`1763–2266 ms`） | **`952 ms`**（`859–1029 ms`） | **-52%** |
+  | `chatgpt.com/cdn-cgi/trace` 出口核验 | 命中旧 GCP IP (`SEA/US`) | **命中新 GCP IP (`SEA/US`, `warp=off`)** | 保持独立纯净 |
+  | GCE Metadata 透传防护 | 未阻断 | **已 `reject`（0 字节泄露）** | 加固完成 |
+
+---
+
 ## 阶段 7（2026-12-25）：Windows 端去 Electron 化，迁移至无头 Rust 内核 `Concord` + 纯 Rust 4K 托盘
 
 - **关键提交**：`4a45e19`

@@ -10,7 +10,7 @@ flowchart LR
     tv["LG TV (Built-in Mihomo 64-bit)"]
 
     dev -->|"YouTube / X / Discord"| warp["WARP-AWG Primary / CF-MEDIA Fallback"]
-    dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI-SS)"]
+    dev -->|"Gemini / ChatGPT / Claude / Google"| ai["AI-专线 (GCP-AI VLESS-Reality Direct)"]
     dev -->|"Direct / Apple / Steam CDN"| direct["Direct Broadband"]
     tv -->|"4K Streaming"| warp
     tv -->|"Direct / LAN Plex"| direct
@@ -29,7 +29,7 @@ Windows runs the headless Rust core **[Concord](https://github.com/concord-net/c
 | Group | Traffic | Default |
 |---|---|---|
 | **日常流媒体** | YouTube, X, Discord, GitHub, Steam Store/Community, general overseas traffic | `WARP-AWG` (~18 MB/s peak); `CF-MEDIA` fallback |
-| **AI-专线** | Community AI ruleset (Gemini / OpenAI / Claude / Cursor) + Google Search/Auth | `GCP-AI-SS` (chained via `WARP-AWG`, backup `TT`) |
+| **AI-专线** | Community AI ruleset (Gemini / OpenAI / Claude / Cursor) + Google Search/Auth | `GCP-AI` (direct `VLESS-Reality`, backup `TT`) |
 
 ## Quick Start
 
@@ -45,7 +45,7 @@ Windows runs the headless Rust core **[Concord](https://github.com/concord-net/c
 3. **Connect devices**:
    - **Windows (Concord + Rust Tray)**: see [clients/windows-concord/README.md](clients/windows-concord/README.md), subscription `https://<domain>/<TOKEN>/clash`
    - **macOS / iOS (Shadowrocket)**:
-     - Nodes: `https://<domain>/<TOKEN>/shadowrocket` (append `?nodes=cf` to preserve local chained AI nodes)
+     - Nodes: `https://<domain>/<TOKEN>/shadowrocket` (includes direct `GCP-AI` + `WARP-AWG`; append `?nodes=cf` only if preserving local chained AI nodes)
      - Rules: `https://raw.githubusercontent.com/RealRayTan/edge-routing/main/clients/shadowrocket.conf`
    - **LG TV (Built-in 64-bit Mihomo)**: run `python3 scripts/generate_local_config.py --tv` (`WARP-AWG` primary / `CF-MEDIA` fallback) and push via `clean-webos-launcher/tools/setup-vpn.py --config-only`; line 1 (`#CF-MEDIA`) in `ip.txt` remains as fallback
    - **Health check**: `https://<domain>/<TOKEN>/health` (sanitized, no secrets)
